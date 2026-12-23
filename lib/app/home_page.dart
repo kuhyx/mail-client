@@ -103,7 +103,7 @@ class _HomePageState extends State<HomePage> {
         drawer: hasAccounts
             ? Menu(
                 model: _model,
-                onAdd: _add,
+                onAdd: widget.services.canChangeAccounts ? _add : null,
                 onShow: () => setState(() => _selected = null),
               )
             : null,

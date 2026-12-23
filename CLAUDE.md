@@ -12,7 +12,7 @@ one JSON command line over the same core. `README.md` says what it can do.
 - coverage: `flutter test --coverage --reporter=failures-only`
 - coverage-gaps: `coverage-gaps coverage/lcov.info`
 - check: `tool/check.sh` (what CI runs: format, lint, tests, 100 % coverage)
-- deploy: `git -C ~/src/mail-client pull --ff-only && bash ~/src/mail-client/scripts/deploy.sh` (installs the app and the command on this PC, then the app on the phone; fails unless both start)
+- deploy: `git -C ~/src/mail-client pull --ff-only && bash ~/src/mail-client/scripts/deploy.sh` (installs the app and the command on this PC and starts them, then puts the phone app on the app store; the phone gets updates from there)
 
 ## Layout
 
@@ -26,6 +26,8 @@ one JSON command line over the same core. `README.md` says what it can do.
 - `lib/cli/` and `bin/mail.dart`: the command line.
 - `lib/app/` and `lib/main.dart`: the screens. `mailbox_model.dart` holds the
   state, `home_page.dart` shows one or two panes.
+- `lib/main_site.dart` and `lib/site/`: the browser version, a made-up mailbox
+  without any server (`scripts/build_site_app.sh`, `repo-contract.toml`).
 - `tool/mailsim/` (Go): IMAP, SMTP and Proton servers for tests and the demo.
 - `test/support/`: `sim.dart` starts mailsim, `meddler.dart` changes single
   answers of it, `fakes.dart` has in-memory accounts for screen tests.

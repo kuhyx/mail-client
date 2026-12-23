@@ -20,6 +20,12 @@ app or from the command line.
 This is not an official Proton or Google app. Proton has no public API for
 mail clients, so a change on their side can break the Proton part.
 
+## Try it
+
+<https://kuhy.duckdns.org/apps/mail-client/> runs the app on a made-up mailbox in
+your browser. A web page cannot talk to mail servers, so real accounts need the
+Linux or Android app.
+
 ## Install
 
 You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50.3, and

@@ -17,8 +17,8 @@ class Menu extends StatelessWidget {
   /// The accounts and what is on screen.
   final MailboxModel model;
 
-  /// Starts adding an account.
-  final VoidCallback onAdd;
+  /// Starts adding an account; null when the accounts are fixed.
+  final VoidCallback? onAdd;
 
   /// Called when something else goes on screen.
   final VoidCallback onShow;
@@ -82,20 +82,23 @@ class Menu extends StatelessWidget {
               title: Text(account.email, overflow: TextOverflow.ellipsis),
               selected: model.only == account.email,
               onTap: () => _show(context, model.folder, account.email),
-              trailing: IconButton(
-                onPressed: () => _remove(context, account.email),
-                tooltip: 'Remove ${account.email}',
-                icon: const Icon(Icons.delete_outline),
-              ),
+              trailing: onAdd == null
+                  ? null
+                  : IconButton(
+                      onPressed: () => _remove(context, account.email),
+                      tooltip: 'Remove ${account.email}',
+                      icon: const Icon(Icons.delete_outline),
+                    ),
             ),
-          ListTile(
-            leading: const Icon(Icons.add),
-            title: const Text('Add account'),
-            onTap: () {
-              Navigator.pop(context);
-              onAdd();
-            },
-          ),
+          if (onAdd case final add?)
+            ListTile(
+              leading: const Icon(Icons.add),
+              title: const Text('Add account'),
+              onTap: () {
+                Navigator.pop(context);
+                add();
+              },
+            ),
         ],
       ),
     ),

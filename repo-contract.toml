@@ -1,0 +1,12 @@
+# Repo-contract settings, read by ~/src/utils/repo_contract.
+# [site_app]: the browser version served at kuhy.duckdns.org/apps
+# (rules: ~/src/utils/site_app/CLAUDE.md).
+
+[site_app]
+name = "mail-client"
+title = "Mail"
+summary = "Try a small mail client on a made-up mailbox: read, reply and send, kept in your browser."
+kind = "tool"
+build = "scripts/build_site_app.sh"
+dist = "build/site"
+limits = "Sample mail only: a web page cannot talk to mail servers. The Linux and Android app works with real Gmail and Proton Mail."

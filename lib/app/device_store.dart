@@ -7,17 +7,19 @@ SecretStore deviceStore() => defaultTargetPlatform == TargetPlatform.android
     ? const KeystoreStore()
     : SecretToolStore.forProfile();
 
-/// Text encrypted with a key from the Android keystore.
+/// Text encrypted with a key from the Android keystore, or from the browser.
 class KeystoreStore implements SecretStore {
-  /// There is one entry per installed app.
-  const new();
+  /// Each [entry] of the installed app is separate.
+  const new([this.entry = 'accounts']);
+
+  /// Names what is kept.
+  final String entry;
 
   static const _storage = FlutterSecureStorage();
-  static const _key = 'accounts';
 
   @override
-  Future<String?> read() => _storage.read(key: _key);
+  Future<String?> read() => _storage.read(key: entry);
 
   @override
-  Future<void> write(String value) => _storage.write(key: _key, value: value);
+  Future<void> write(String value) => _storage.write(key: entry, value: value);
 }

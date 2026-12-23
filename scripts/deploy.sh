@@ -2,7 +2,7 @@
 
 # ============================================================================
 # Install mail-client for real on this PC (app, command line, launcher entry)
-# and on the phone, then check that both start.
+# and check that it starts; put the phone app on kuhy's app store.
 #
 #   scripts/deploy.sh [pc|phone]      both when nothing is given
 #
@@ -15,14 +15,11 @@
 set -euo pipefail
 
 readonly REPO="${MAIL_CLIENT_REPO:-$HOME/src/mail-client}"
-readonly PKG="com.kuhy.mail_client"
-readonly SERIAL="${ADB_SERIAL:-23181JEGR08034}"
 readonly DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 readonly APP_DIR="$DATA/mail-client"
 readonly BIN_DIR="$HOME/.local/bin"
 readonly CHECK_SECS=6
 readonly SHARED_KEY="${SHARED_KEY_PROPS:-$HOME/.android/release/key.properties}"
-export PHONE_LEASE_OWNER="${PHONE_LEASE_OWNER:-deploy:mail-client}"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/sdk/foss-android-sdk}"
 
 die() {
@@ -65,21 +62,15 @@ check_pc() {
     echo "deploy: PC runs $(git rev-parse --short HEAD)"
 }
 
+# phone_deploy exits 0 only when the store serves the build. The phone installs
+# it from there by itself, so no phone has to be attached.
 deploy_phone() {
-    local stage
-    adb -s "$SERIAL" get-state >/dev/null 2>&1 || die "phone $SERIAL is not connected"
     if [[ ! -e android/key.properties ]]; then
         [[ -f $SHARED_KEY ]] || die "no signing key at $SHARED_KEY"
         ln -s "$SHARED_KEY" android/key.properties
     fi
-    # Stages, because each one has to end within phone_deploy's 60 s.
-    for stage in prep kernel aot dart kotlin assemble install; do
-        ADB_SERIAL="$SERIAL" bash "$HOME/.claude/scripts/phone_deploy.sh" \
-            "$REPO" --release --stage "$stage"
-    done
-    [[ -n "$(adb -s "$SERIAL" shell pidof "$PKG" | tr -d '\r' || true)" ]] \
-        || die "$PKG is not running on the phone"
-    echo "deploy: phone runs $(git rev-parse --short HEAD)"
+    bash "$HOME/.claude/scripts/phone_deploy.sh" "$REPO" --release
+    echo "deploy: the app store has $(git rev-parse --short HEAD)"
 }
 
 main() {

@@ -18,8 +18,12 @@ typedef SignIn = Future<Account> Function({
 /// Everything the app and the command line share.
 class Services {
   /// [open] and [signIn] are replaceable for tests.
-  new(this.accounts, {OpenBackend? open, this.signIn = protonLogin})
-    : open = open ?? ((account) => openBackend(account, accounts));
+  new(
+    this.accounts, {
+    OpenBackend? open,
+    this.signIn = protonLogin,
+    this.canChangeAccounts = true,
+  }) : open = open ?? ((account) => openBackend(account, accounts));
 
   /// The configured accounts.
   final Accounts accounts;
@@ -29,6 +33,9 @@ class Services {
 
   /// Signs in to Proton.
   final SignIn signIn;
+
+  /// Whether accounts can be added and removed.
+  final bool canChangeAccounts;
 
   /// Checks a new account and stores it.
   ///
