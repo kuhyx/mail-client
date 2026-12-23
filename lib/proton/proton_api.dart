@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:mail_client/core/models.dart';
@@ -64,6 +65,18 @@ abstract interface class SessionKeeper {
   Future<void> write(ProtonSession session);
 }
 
+/// A request body made of [fields] and [files], as a web form sends it.
+class FormBody {
+  /// Both by name.
+  const new(this.fields, this.files);
+
+  /// The text fields.
+  final Map<String, String> fields;
+
+  /// The contents of the files.
+  final Map<String, Uint8List> files;
+}
+
 /// JSON calls to Proton, with token renewal.
 class ProtonApi {
   /// [host] and the client are replaceable for tests.
@@ -84,30 +97,47 @@ class ProtonApi {
 
   /// Sends one request and returns the JSON answer.
   ///
-  /// [headers] are added to the usual ones. Expired tokens are renewed once.
+  /// [body] is a [FormBody] or goes out as JSON. [headers] are added to the
+  /// usual ones. Expired tokens are renewed once.
   Future<Map<String, dynamic>> call(
     String method,
     String path, {
     Object? body,
     Map<String, String> headers = const {},
+  }) async => _decode(await _ask(method, path, body, headers));
+
+  /// Fetches the raw content at [path].
+  Future<Uint8List> download(String path) async {
+    final response = await _ask('GET', path, null, const {}, files: true);
+    if (response.statusCode >= 400) _decode(response);
+    return response.bodyBytes;
+  }
+
+  Future<http.Response> _ask(
+    String method,
+    String path,
+    Object? body,
+    Map<String, String> headers, {
+    bool files = false,
   }) async {
     final used = session;
-    var response = await _send(method, path, body, headers);
+    var response = await _send(method, path, body, headers, files: files);
     if (response.statusCode == HttpStatus.unauthorized && keeper != null) {
       await _renew(used);
-      response = await _send(method, path, body, headers);
+      response = await _send(method, path, body, headers, files: files);
     }
-    return _decode(response);
+    return response;
   }
 
   Future<http.Response> _send(
     String method,
     String path,
     Object? body,
-    Map<String, String> headers,
-  ) async {
+    Map<String, String> headers, {
+    bool files = false,
+  }) async {
     final tokens = session;
-    final request = http.Request(method, Uri.parse('$host$path'))
+    final request = _request(method, Uri.parse('$host$path'), body)
       ..headers.addAll({
         // The name hydroxide uses for clients Proton does not know.
         'x-pm-appversion': 'Other',
@@ -116,14 +146,14 @@ class ProtonApi {
         if (tokens != null) 'authorization': 'Bearer ${tokens.access}',
         ...headers,
       });
-    if (body != null) {
-      request
-        ..headers['content-type'] = 'application/json'
-        ..body = jsonEncode(body);
-    }
+    Future<http.Response> exchange() async =>
+        await http.Response.fromStream(await _client.send(request));
     try {
-      return await http.Response.fromStream(await _client.send(request))
-          .timeout(const Duration(seconds: 60));
+      return await exchange().timeout(
+        files || body is FormBody
+            ? const Duration(minutes: 10)
+            : const Duration(minutes: 1),
+      );
     } on TimeoutException {
       throw const MailException('Proton does not answer.');
     } on http.ClientException {
@@ -131,6 +161,22 @@ class ProtonApi {
     } on IOException {
       throw const MailException('Proton cannot be reached.');
     }
+  }
+
+  http.BaseRequest _request(String method, Uri url, Object? body) {
+    if (body is FormBody) {
+      return http.MultipartRequest(method, url)
+        ..fields.addAll(body.fields)
+        ..files.addAll([
+          for (final MapEntry(key: name, value: bytes) in body.files.entries)
+            http.MultipartFile.fromBytes(name, bytes, filename: 'blob'),
+        ]);
+    }
+    final request = http.Request(method, url);
+    if (body == null) return request;
+    return request
+      ..headers['content-type'] = 'application/json'
+      ..body = jsonEncode(body);
   }
 
   Map<String, dynamic> _decode(http.Response response) {

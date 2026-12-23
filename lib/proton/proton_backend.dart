@@ -1,8 +1,12 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:dart_pg/dart_pg.dart';
-import 'package:enough_mail/enough_mail.dart' show ContentInfo, MimeMessage;
+import 'package:enough_mail/enough_mail.dart' show MediaType, MimeMessage;
 import 'package:mail_client/core/accounts.dart';
 import 'package:mail_client/core/backend.dart';
 import 'package:mail_client/core/models.dart';
+import 'package:mail_client/imap/attachments.dart';
 import 'package:mail_client/proton/proton_api.dart';
 import 'package:mail_client/proton/proton_crypto.dart';
 import 'package:mail_client/proton/proton_login.dart';
@@ -76,19 +80,29 @@ class ProtonBackend implements MailBackend {
     for (final person in (json as List?) ?? const []) _person(person),
   ];
 
-  @override
-  Future<MailMessage> read(String id) async {
+  Future<(Map<String, dynamic>, List<PrivateKey>)> _fetch(String id) async {
     final path = '/mail/v4/messages/${Uri.encodeComponent(id)}';
     final json =
         (await _api.call('GET', path))['Message'] as Map<String, dynamic>;
-    final keys = await _keys(json['AddressID'] as String);
-    final armored = json['Body'] as String;
-    final body = await offload(_decrypting(armored, keys));
+    return (json, await _keys(json['AddressID'] as String));
+  }
+
+  // The decrypted body. PGP/MIME mail from outside arrives as one encrypted
+  // MIME tree; it is taken apart as well.
+  Future<(String, MimeMessage?)> _body(
+    Map<String, dynamic> json,
+    List<PrivateKey> keys,
+  ) async {
+    final body = await offload(_decrypting(json['Body'] as String, keys));
+    final isTree = (json['MIMEType'] as String).startsWith('multipart/');
+    return (body, isTree ? MimeMessage.parseFromText(body) : null);
+  }
+
+  @override
+  Future<MailMessage> read(String id) async {
+    final (json, keys) = await _fetch(id);
+    final (body, mime) = await _body(json, keys);
     final type = json['MIMEType'] as String;
-    // PGP/MIME mail from outside arrives as one encrypted MIME tree.
-    final mime = type.startsWith('multipart/')
-        ? MimeMessage.parseFromText(body)
-        : null;
     final externalId = json['ExternalID'] as String? ?? '';
     return MailMessage(
       summary: _summary(json),
@@ -105,14 +119,44 @@ class ProtonBackend implements MailBackend {
           ? body
           : '',
       attachments: [
-        for (final file in (json['Attachments'] as List?) ?? const [])
-          (file as Map)['Name'] as String,
-        for (final info in mime?.findContentInfo() ?? const <ContentInfo>[])
-          info.fileName ?? 'unnamed file',
+        for (final file in _files(json)) file['Name'] as String,
+        if (mime != null) ...attachmentNames(mime),
       ],
       messageId: externalId.isEmpty ? '' : '<$externalId>',
     );
   }
+
+  List<Map<String, dynamic>> _files(Map<String, dynamic> json) =>
+      ((json['Attachments'] as List?) ?? const []).cast<Map<String, dynamic>>();
+
+  @override
+  Future<AttachedFile> attachment(String id, int index) async {
+    final (json, keys) = await _fetch(id);
+    final files = _files(json);
+    if (index >= files.length) {
+      final (_, mime) = await _body(json, keys);
+      return attachmentAt(mime ?? MimeMessage(), index - files.length);
+    }
+    final file = files[index];
+    final data = await _api.download(
+      '/mail/v4/attachments/${Uri.encodeComponent(file['ID'] as String)}',
+    );
+    final packets = base64.decode(file['KeyPackets'] as String);
+    return AttachedFile(
+      file['Name'] as String,
+      await offload(_opening(packets, data, keys)),
+    );
+  }
+
+  @override
+  Future<void> delete(String id) => _api.call(
+    'PUT',
+    '/mail/v4/messages/label',
+    body: {
+      'LabelID': '3',
+      'IDs': [id],
+    },
+  );
 
   @override
   Future<void> markRead(String id) => _api.call(
@@ -134,9 +178,7 @@ class ProtonBackend implements MailBackend {
       orElse: () => addresses.first,
     );
     final key = (await _keys(own['ID'] as String)).first;
-    final (stored, package) = await offload(
-      _encrypting(draft.body, key, recipients),
-    );
+    final (stored, sealed) = await offload(_sealing(draft, key));
 
     List<Map<String, String>> convert(List<Address> list) => [
       for (final a in list) {'Name': a.name, 'Address': a.email},
@@ -162,6 +204,11 @@ class ProtonBackend implements MailBackend {
       },
     );
     final id = (created['Message'] as Map)['ID'] as String;
+    final files = {
+      for (final (index, file) in sealed.indexed)
+        await _upload(id, draft.attachments[index].name, file): file.keyPackets,
+    };
+    final package = await offload(_packing(draft.body, key, recipients, files));
     await _api.call(
       'POST',
       '/mail/v4/messages/${Uri.encodeComponent(id)}',
@@ -169,6 +216,29 @@ class ProtonBackend implements MailBackend {
         'Packages': [package],
       },
     );
+  }
+
+  // Puts one file next to the draft [message]; returns the file's id.
+  Future<String> _upload(String message, String name, SealedFile file) async {
+    final answer = await _api.call(
+      'POST',
+      '/mail/v4/attachments',
+      body: FormBody(
+        {
+          'MessageID': message,
+          'Filename': name,
+          'MIMEType': MediaType.guessFromFileName(name).text,
+          'Disposition': 'attachment',
+          'ContentID': '',
+        },
+        {
+          'KeyPackets': file.keyPackets,
+          'DataPacket': file.data,
+          'Signature': file.signature,
+        },
+      ),
+    );
+    return (answer['Attachment'] as Map)['ID'] as String;
   }
 
   Future<String?> _publicKey(String email) async {
@@ -228,12 +298,26 @@ class ProtonBackend implements MailBackend {
 String Function() _decrypting(String armored, List<PrivateKey> keys) =>
     () => decryptText(armored, keys);
 
-(String, Map<String, dynamic>) Function() _encrypting(
+Uint8List Function() _opening(
+  Uint8List keyPackets,
+  Uint8List data,
+  List<PrivateKey> keys,
+) =>
+    () => openFile(keyPackets, data, keys);
+
+(String, List<SealedFile>) Function() _sealing(Draft draft, PrivateKey key) =>
+    () => (
+      encryptText(draft.body, key),
+      [for (final file in draft.attachments) sealFile(file.bytes, key)],
+    );
+
+Map<String, dynamic> Function() _packing(
   String text,
   PrivateKey key,
   Map<String, String?> recipients,
+  Map<String, Uint8List> files,
 ) =>
-    () => (encryptText(text, key), buildPackage(text, key, recipients));
+    () => buildPackage(text, key, recipients, files: files);
 
 List<PrivateKey> Function() _unlocking(
   List<String> userKeys,

@@ -50,6 +50,12 @@ class FakeBackend implements MailBackend {
   /// What was marked as read.
   final marked = <String>[];
 
+  /// The attached files by message id.
+  final files = <String, List<AttachedFile>>{};
+
+  /// What was moved to the trash.
+  final deleted = <String>[];
+
   /// Thrown by every call while set.
   Object? failure;
 
@@ -81,6 +87,18 @@ class FakeBackend implements MailBackend {
   Future<void> markRead(String id) async {
     await _wait();
     marked.add(id);
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    await _wait();
+    deleted.add(id);
+  }
+
+  @override
+  Future<AttachedFile> attachment(String id, int index) async {
+    await _wait();
+    return files[id]![index];
   }
 
   @override

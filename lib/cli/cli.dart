@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
+import 'package:mail_client/cli/files.dart';
 import 'package:mail_client/cli/phone.dart';
 import 'package:mail_client/core/backend.dart';
 import 'package:mail_client/core/body_text.dart';
@@ -9,6 +10,8 @@ import 'package:mail_client/core/models.dart';
 import 'package:mail_client/core/reply.dart';
 import 'package:mail_client/core/services.dart';
 import 'package:mail_client/proton/proton_login.dart';
+
+part 'setup_command.dart';
 
 /// How the command line talks to whoever started it.
 abstract interface class CliConsole {
@@ -46,6 +49,8 @@ Future<int> runCli(
     ..addCommand(_RemoveCommand(services, console))
     ..addCommand(_ListCommand(services, console))
     ..addCommand(_ReadCommand(services, console))
+    ..addCommand(_SaveCommand(services, console))
+    ..addCommand(_DeleteCommand(services, console))
     ..addCommand(_SendCommand(services, console));
   try {
     await runner.run(args);
@@ -164,155 +169,6 @@ class _AddCommand extends _MailCommand {
   }
 }
 
-// The kinds that can be told from the address.
-const Map<String, AccountKind> _domains = {
-  'gmail.com': AccountKind.gmail,
-  'googlemail.com': AccountKind.gmail,
-  'proton.me': AccountKind.proton,
-  'protonmail.com': AccountKind.proton,
-  'protonmail.ch': AccountKind.proton,
-  'pm.me': AccountKind.proton,
-};
-
-class _SetupCommand extends _MailCommand {
-  new(super.services, super.console, this.giveToPhone) {
-    argParser.addFlag(
-      'phone',
-      negatable: false,
-      help: 'Also for the app on the phone: USB cable, USB debugging on.',
-    );
-  }
-
-  final GiveToPhone giveToPhone;
-
-  @override
-  String get name => 'setup';
-  @override
-  String get description =>
-      'Add several accounts, here and on the phone. Opens the pages needed.';
-  @override
-  String get invocation => 'mail-client setup [--phone] <addresses>';
-
-  @override
-  Future<void> run() async {
-    if (args.rest.isEmpty) usageException('Give the addresses.');
-    final wanted = Map.fromEntries(args.rest.map(_place));
-    final phone = args.flag('phone');
-    // Before anyone types a password for nothing.
-    if (phone) await giveToPhone(const []);
-    final forPhone = <Account>[];
-    for (final MapEntry(key: email, value: kind) in wanted.entries) {
-      final here = await _working(email);
-      switch (kind) {
-        case AccountKind.gmail:
-          forPhone.add(here ?? await _gmail(email));
-        case AccountKind.proton:
-          if (here == null || phone) {
-            forPhone.add(
-              await _proton(email, here: here != null, phone: phone),
-            );
-          }
-      }
-    }
-    if (phone) await giveToPhone(forPhone);
-    show({
-      'ready': [...wanted.keys],
-      'phone': phone,
-    });
-  }
-
-  // "me@gmail.com", or "gmail:me@firm.com" where the domain does not tell.
-  MapEntry<String, AccountKind> _place(String text) {
-    final [...before, email] = text.toLowerCase().split(':');
-    final kind = before.isEmpty
-        ? _domains[email.split('@').last]
-        : AccountKind.values.asNameMap()[before.join(':')];
-    return MapEntry(
-      email,
-      kind ?? usageException('Write gmail:$email or proton:$email.'),
-    );
-  }
-
-  // The stored account, unless its server refuses it by now.
-  Future<Account?> _working(String email) async {
-    for (final account in await services.accounts.load()) {
-      if (account.email != email) continue;
-      try {
-        await services.open(account).list(Folder.inbox);
-        return account;
-      } on MailException catch (error) {
-        console.note('$email: ${error.message}');
-      }
-    }
-    return null;
-  }
-
-  Future<Account> _gmail(String email) async {
-    final page = Uri.https('myaccount.google.com', 'apppasswords', {
-      'authuser': email,
-    });
-    await console.browse(page);
-    return await _untilRight(
-      'Make an app password for $email on this page and paste it. The page '
-      'only works with 2-step verification on.\n$page\nApp password',
-      (password) => services.addAccount(
-        kind: AccountKind.gmail,
-        email: email,
-        password: password,
-        ask: answer,
-      ),
-    );
-  }
-
-  // Proton's tokens work once, so two devices cannot share a session: the
-  // phone gets one of its own.
-  Future<Account> _proton(
-    String email, {
-    required bool here,
-    required bool phone,
-  }) {
-    var stored = here;
-    return _untilRight('Proton password for $email', (password) async {
-      if (!stored) {
-        final account = await services.addAccount(
-          kind: AccountKind.proton,
-          email: email,
-          password: password,
-          ask: answer,
-        );
-        if (!phone) return account;
-        stored = true;
-        console.note('Works on this PC. Now the same for the phone.');
-      }
-      return await services.signIn(
-        email: email,
-        password: password,
-        ask: answer,
-      );
-    });
-  }
-
-  // A typo must not cost the accounts before it.
-  Future<Account> _untilRight(
-    String question,
-    Future<Account> Function(String password) use,
-  ) async {
-    while (true) {
-      final password = await console.ask(question, hidden: true) ?? '';
-      if (password.trim().isEmpty) {
-        throw const MailException(
-          'Stopped. The same command goes on from here.',
-        );
-      }
-      try {
-        return await use(password);
-      } on MailException catch (error) {
-        console.note(error.message);
-      }
-    }
-  }
-}
-
 class _RemoveCommand extends _MailCommand {
   new(super.services, super.console);
 
@@ -423,6 +279,64 @@ class _ReadCommand extends _MailCommand {
   }
 }
 
+class _SaveCommand extends _MailCommand {
+  new(super.services, super.console) {
+    addAccountOption();
+    argParser.addOption(
+      'dir',
+      abbr: 'd',
+      defaultsTo: '.',
+      help: 'The folder to put them in.',
+    );
+  }
+
+  @override
+  String get name => 'save';
+  @override
+  String get description =>
+      'Save the attachments of a message. Never overwrites a file.';
+  @override
+  String get invocation =>
+      'mail-client save --account <address> [--dir <folder>] <id>';
+
+  @override
+  Future<void> run() async {
+    final id = single('message id from "mail-client list"');
+    final (_, backend) = await mailbox();
+    final names = (await backend.read(id)).attachments;
+    show({
+      'saved': [
+        for (var index = 0; index < names.length; index++)
+          await saveFile(
+            await backend.attachment(id, index),
+            args.option('dir')!,
+          ),
+      ],
+    });
+  }
+}
+
+class _DeleteCommand extends _MailCommand {
+  new(super.services, super.console) {
+    addAccountOption();
+  }
+
+  @override
+  String get name => 'delete';
+  @override
+  String get description => 'Move a message to the trash on the server.';
+  @override
+  String get invocation => 'mail-client delete --account <address> <id>';
+
+  @override
+  Future<void> run() async {
+    final id = single('message id from "mail-client list"');
+    final (_, backend) = await mailbox();
+    await backend.delete(id);
+    show({'trashed': id});
+  }
+}
+
 class _SendCommand extends _MailCommand {
   new(super.services, super.console) {
     addAccountOption();
@@ -433,6 +347,12 @@ class _SendCommand extends _MailCommand {
       ..addOption(
         'reply-to',
         help: 'The id of the message this answers; fills in the rest.',
+      )
+      ..addMultiOption(
+        'attach',
+        splitCommas: false,
+        valueHelp: 'file',
+        help: 'A file to send along. Repeat it for more.',
       );
   }
 
@@ -458,15 +378,24 @@ class _SendCommand extends _MailCommand {
     if (recipients.isEmpty) usageException('Say who gets it with --to.');
     final subject = args.option('subject') ?? parent?.subject;
     if (subject == null) usageException('Give a --subject.');
+    final files = [
+      for (final path in args.multiOption('attach')) await readFile(path),
+    ];
     final draft = Draft(
       to: recipients,
       cc: parseAddresses(args.option('cc') ?? ''),
       subject: subject,
       body: await console.readAll(),
       replyTo: parent?.replyTo,
+      attachments: files,
     );
-    if (draft.body.trim().isEmpty) usageException('Pipe the text in.');
+    if (draft.body.trim().isEmpty && files.isEmpty) {
+      usageException('Pipe the text in.');
+    }
     await backend.send(draft);
-    show({'sent': draft.recipients});
+    show({
+      'sent': draft.recipients,
+      if (files.isNotEmpty) 'attachments': [for (final f in files) f.name],
+    });
   }
 }

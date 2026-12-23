@@ -95,6 +95,10 @@ void main() {
     final backend = ImapBackend(at(server.port));
     await expectLater(backend.list(Folder.inbox), says('me@gmail.test: '));
     await expectLater(backend.list(Folder.sent), says('no folder for sent'));
+    await expectLater(
+      backend.delete('inbox:1'),
+      says('no folder for deleted mail'),
+    );
   });
 
   test('names attachments and copes with bare messages', () async {
@@ -131,5 +135,59 @@ void main() {
     expect(message.text.trim(), 'plain');
     expect(message.html.trim(), '<b>bold</b>');
     expect(message.attachments, ['bill.pdf', 'unnamed file']);
+    expect((await two.attachment(line.id, 1)).name, 'unnamed file');
+    await expectLater(two.attachment(line.id, 2), says('no such attachment'));
+  });
+
+  test('sends files that arrive unchanged', () async {
+    final photo = Uint8List.fromList([
+      for (var i = 0; i < 300000; i++) i * 7 % 256,
+    ]);
+    final files = [
+      AttachedFile('zażółć photo.png', photo),
+      AttachedFile('dots.txt', utf8.encode('.\r\n..\r\nżółw\n.\n')),
+      AttachedFile('empty', Uint8List(0)),
+      AttachedFile('mail.eml', utf8.encode('Subject: Old\r\n\r\nHello\r\n')),
+    ];
+    await ImapBackend(sim.gmail('one')).send(
+      Draft(
+        to: const [Address('two@gmail.test')],
+        subject: 'Files',
+        body: 'Look, żółw!',
+        attachments: files,
+      ),
+    );
+    final two = ImapBackend(sim.gmail('two'));
+    final line = (await two.list(Folder.inbox)).first;
+    final message = await two.read(line.id);
+    expect(message.text.trim(), 'Look, żółw!');
+    expect(message.attachments, [for (final file in files) file.name]);
+    for (final (index, file) in files.indexed) {
+      final got = await two.attachment(line.id, index);
+      expect(got.name, file.name);
+      expect(got.bytes, file.bytes, reason: file.name);
+    }
+  });
+
+  test('moves messages to the trash', () async {
+    final one = ImapBackend(sim.gmail('one'));
+    final two = ImapBackend(sim.gmail('two'));
+    for (final subject in ['Keep', 'Drop']) {
+      await one.send(
+        Draft(
+          to: const [Address('two@gmail.test')],
+          subject: subject,
+          body: 'x',
+        ),
+      );
+    }
+    for (final (backend, folder) in [(two, Folder.inbox), (one, Folder.sent)]) {
+      final before = await backend.list(folder);
+      expect(before.first.subject, 'Drop');
+      await backend.delete(before.first.id);
+      final after = await backend.list(folder);
+      expect(after.map((l) => l.id), before.skip(1).map((l) => l.id));
+    }
+    await expectLater(two.delete('42'), says('"42" is not a message id'));
   });
 }

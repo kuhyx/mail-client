@@ -44,6 +44,7 @@ func main() {
 		user := imapmemserver.NewUser(name, password)
 		must(user.Create("INBOX", nil))
 		must(user.Create("Sent", nil))
+		must(user.Create("Trash", nil))
 		mem.AddUser(user)
 		users[name] = user
 	}
@@ -51,9 +52,9 @@ func main() {
 	imapLn := listen()
 	imapSrv := imapserver.New(&imapserver.Options{
 		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
-			return gmailSession{mem.NewSession()}, nil, nil
+			return gmailSession{mem.NewSession().(mover)}, nil, nil
 		},
-		Caps:         imap.CapSet{imap.CapIMAP4rev1: {}},
+		Caps:         imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapMove: {}},
 		InsecureAuth: true,
 	})
 	go func() { log.Fatal(imapSrv.Serve(imapLn)) }()
@@ -101,17 +102,30 @@ func must(err error) {
 	}
 }
 
-// gmailSession flags the Sent folder in every LIST answer, as Gmail does. The
-// in-memory server cannot: its Create drops the special use.
-type gmailSession struct{ imapserver.Session }
+// mover is a session that also moves messages between folders.
+type mover interface {
+	imapserver.Session
+	imapserver.SessionMove
+}
+
+// gmailSession flags the special folders in every LIST answer, as Gmail does.
+// The in-memory server cannot: its Create drops the special use.
+type gmailSession struct{ mover }
 
 func (gmailSession) List(w *imapserver.ListWriter, _ string, _ []string, _ *imap.ListOptions) error {
 	if err := w.WriteList(&imap.ListData{Mailbox: "INBOX", Delim: '/'}); err != nil {
 		return err
 	}
-	return w.WriteList(&imap.ListData{
-		Mailbox: "Sent", Delim: '/', Attrs: []imap.MailboxAttr{imap.MailboxAttrSent},
-	})
+	for name, attr := range map[string]imap.MailboxAttr{
+		"Sent": imap.MailboxAttrSent, "Trash": imap.MailboxAttrTrash,
+	} {
+		if err := w.WriteList(&imap.ListData{
+			Mailbox: name, Delim: '/', Attrs: []imap.MailboxAttr{attr},
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // session is one SMTP connection.

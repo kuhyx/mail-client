@@ -9,6 +9,9 @@ import 'package:mail_client/core/services.dart';
 const _home = 'ola@example.com';
 const _work = 'ola.nowak@example.org';
 
+// Browsers give a page about 5 MB of storage.
+const _mostBytes = 1000000;
+
 /// Services on a made-up mailbox, for the browser: a web page cannot reach
 /// mail servers. Everything stays in [store].
 Services sampleServices(SecretStore store) {
@@ -70,6 +73,12 @@ class _Mailbox {
 
   /// Puts [draft] in Sent, and in the inbox of each sample account it is for.
   Future<void> send(String sender, Draft draft) async {
+    final size = draft.attachments.fold(0, (sum, f) => sum + f.bytes.length);
+    if (size > _mostBytes) {
+      throw const MailException(
+        'The sample mailbox takes files up to 1 MB. The app takes more.',
+      );
+    }
     final all = await mails;
     for (final (account, folder) in [
       (sender, Folder.sent),
@@ -87,6 +96,7 @@ class _Mailbox {
         text: draft.body,
         date: DateTime.now(),
         unread: folder == Folder.inbox,
+        files: draft.attachments,
       );
     }
     await save();
@@ -105,10 +115,11 @@ class _Mailbox {
     required DateTime date,
     required bool unread,
     List<Address> cc = const [],
+    List<AttachedFile> files = const [],
   }) => mails.add({
     ...MailSummary(
       account: account,
-      // Nothing is ever deleted, so the count is a new id each time.
+      // Deleted mail stays in the list, so the count is a new id each time.
       id: '${mails.length}',
       from: from,
       to: to,
@@ -119,6 +130,10 @@ class _Mailbox {
     'folder': folder.name,
     'cc': _texts(cc),
     'text': text,
+    'files': [
+      for (final file in files)
+        {'name': file.name, 'bytes': base64.encode(file.bytes)},
+    ],
   });
 }
 
@@ -148,6 +163,15 @@ class _SampleBackend implements MailBackend {
     unread: mail['unread'] as bool,
   );
 
+  // Mailboxes saved by an earlier version have no files.
+  List<AttachedFile> _files(Map<String, dynamic> mail) => [
+    for (final file in (mail['files'] as List?) ?? const [])
+      AttachedFile(
+        (file as Map)['name'] as String,
+        base64.decode(file['bytes'] as String),
+      ),
+  ];
+
   @override
   Future<List<MailSummary>> list(Folder folder, {int page = 0}) async {
     final lines = [
@@ -165,7 +189,20 @@ class _SampleBackend implements MailBackend {
       summary: _summary(mail),
       cc: _addresses(mail['cc']),
       text: mail['text'] as String,
+      attachments: [for (final file in _files(mail)) file.name],
     );
+  }
+
+  @override
+  Future<AttachedFile> attachment(String id, int index) async =>
+      _files(await _find(id))[index];
+
+  @override
+  Future<void> delete(String id) async {
+    (await _find(id))
+      ..['folder'] = 'trash'
+      ..remove('files');
+    await _mailbox.save();
   }
 
   @override

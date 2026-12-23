@@ -3,6 +3,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:dart_pg/dart_pg.dart';
 import 'package:mail_client/core/models.dart';
@@ -12,6 +13,14 @@ import 'package:mail_client/core/models.dart';
 /// Address keys carry a token, encrypted to the user key. Old accounts have
 /// none: there the account's own passphrase opens every key.
 typedef LockedKey = ({String armored, String? token});
+
+/// A file ready for Proton: `data` opens with the session key inside
+/// `keyPackets`, and `signature` proves who made it.
+typedef SealedFile = ({
+  Uint8List keyPackets,
+  Uint8List data,
+  Uint8List signature,
+});
 
 /// Unlocks [addressKeys] through the [userKeys] of the account.
 ///
@@ -69,7 +78,49 @@ String encryptText(String text, PrivateKey key) => OpenPGP.encryptCleartext(
   signingKeys: [key],
 ).armor();
 
+/// Encrypts the content of a file to [key].
+SealedFile sealFile(Uint8List bytes, PrivateKey key) {
+  final message = OpenPGP.encryptBinaryData(
+    bytes,
+    encryptionKeys: [key.publicKey],
+  );
+  final signature = OpenPGP.signDetached(OpenPGP.createLiteralMessage(bytes), [
+    key,
+  ]);
+  return (
+    keyPackets: message.packetList
+        .whereType<PublicKeyEncryptedSessionKeyPacket>()
+        .single
+        .encode(),
+    data: _dataPacket(message.packetList),
+    signature: signature.packetList.encode(),
+  );
+}
+
+/// Decrypts the [data] of a file through its [keyPackets].
+Uint8List openFile(
+  Uint8List keyPackets,
+  Uint8List data,
+  List<PrivateKey> keys,
+) {
+  try {
+    final whole = PacketList.decode(
+      Uint8List.fromList([...keyPackets, ...data]),
+    );
+    return OpenPGP.decryptMessage(
+      EncryptedMessage(whole),
+      decryptionKeys: keys,
+    ).literalData.binary;
+    // dart_pg reports damage as Errors and Exceptions of varying type.
+    // ignore: avoid_catches_without_on_clauses
+  } catch (_) {
+    throw const MailException('This attachment cannot be decrypted.');
+  }
+}
+
 /// Builds the package Proton delivers.
+///
+/// [files] has the key packets of each uploaded file by its id there.
 ///
 /// [recipients] maps each address to its armored Proton key, or to null when
 /// the address is outside Proton. Those get the text in the clear, so the
@@ -77,8 +128,9 @@ String encryptText(String text, PrivateKey key) => OpenPGP.encryptCleartext(
 Map<String, dynamic> buildPackage(
   String text,
   PrivateKey key,
-  Map<String, String?> recipients,
-) {
+  Map<String, String?> recipients, {
+  Map<String, Uint8List> files = const {},
+}) {
   const internal = 1;
   const clear = 4;
   final message = OpenPGP.encryptCleartext(
@@ -90,6 +142,13 @@ Map<String, dynamic> buildPackage(
     message.packetList,
     decryptionKeys: [key],
   );
+  final sessions = {
+    for (final MapEntry(key: id, value: packets) in files.entries)
+      id: OpenPGP.decryptSessionKey(
+        PacketList.decode(packets),
+        decryptionKeys: [key],
+      ),
+  };
   var type = 0;
   final addresses = <String, dynamic>{};
   for (final MapEntry(key: email, value: armored) in recipients.entries) {
@@ -98,14 +157,21 @@ Map<String, dynamic> buildPackage(
       addresses[email] = {'Type': clear, 'Signature': 0};
     } else {
       type |= internal;
-      final packets = OpenPGP.encryptSessionKey(
-        session,
-        encryptionKeys: [OpenPGP.readPublicKey(_bare(armored))],
-      );
+      final theirs = [OpenPGP.readPublicKey(_bare(armored))];
+      final body = OpenPGP.encryptSessionKey(session, encryptionKeys: theirs);
       addresses[email] = {
         'Type': internal,
         'Signature': 1,
-        'BodyKeyPacket': base64.encode(packets.encode()),
+        'BodyKeyPacket': base64.encode(body.encode()),
+        'AttachmentKeyPackets': {
+          for (final MapEntry(key: id, value: session) in sessions.entries)
+            id: base64.encode(
+              OpenPGP.encryptSessionKey(
+                session,
+                encryptionKeys: theirs,
+              ).encode(),
+            ),
+        },
       };
     }
   }
@@ -113,19 +179,26 @@ Map<String, dynamic> buildPackage(
     'Addresses': addresses,
     'MIMEType': 'text/plain',
     'Type': type,
-    'Body': base64.encode(
-      message.packetList
-          .whereType<SymEncryptedIntegrityProtectedDataPacket>()
-          .single
-          .encode(),
-    ),
-    if (type & clear != 0)
-      'BodyKey': {
-        'Key': base64.encode(session.encryptionKey),
-        'Algorithm': session.symmetric.name,
+    'Body': base64.encode(_dataPacket(message.packetList)),
+    if (type & clear != 0) ...{
+      'BodyKey': _bareKey(session.encryptionKey, session.symmetric),
+      'AttachmentKeys': {
+        for (final MapEntry(key: id, value: session) in sessions.entries)
+          id: _bareKey(session.encryptionKey, session.symmetric),
       },
+    },
   };
 }
+
+Uint8List _dataPacket(Iterable<Object> packets) => packets
+    .whereType<SymEncryptedIntegrityProtectedDataPacket>()
+    .single
+    .encode();
+
+Map<String, String> _bareKey(Uint8List key, SymmetricAlgorithm algorithm) => {
+  'Key': base64.encode(key),
+  'Algorithm': algorithm.name,
+};
 
 // dart_pg reads armor with bare newlines only.
 String _bare(String armored) => armored.replaceAll('\r', '');

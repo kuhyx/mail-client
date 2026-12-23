@@ -10,7 +10,7 @@ class Meddler extends http.BaseClient {
   /// Every request as "METHOD /path", in order.
   final log = <String>[];
 
-  /// The JSON sent to each "METHOD /path", newest last.
+  /// The JSON or form sent to each "METHOD /path", newest last.
   final bodies = <String, List<Object?>>{};
 
   /// The headers of the newest request.
@@ -30,8 +30,11 @@ class Meddler extends http.BaseClient {
     );
     log.add(name);
     headers = {...request.headers};
-    final body = (request as http.Request).body;
-    (bodies[name] ??= []).add(body.isEmpty ? null : jsonDecode(body));
+    (bodies[name] ??= []).add(switch (request) {
+      http.MultipartRequest(:final fields) => fields,
+      http.Request(:final body) when body.isNotEmpty => jsonDecode(body),
+      _ => null,
+    });
     final instead = replace[name];
     if (instead != null) return _stream(await instead());
 

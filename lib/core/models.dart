@@ -1,6 +1,8 @@
 /// Plain data shared by the backends, the app and the command line.
 library;
 
+import 'dart:typed_data';
+
 /// The two folders the client shows.
 enum Folder {
   /// Received mail.
@@ -178,6 +180,18 @@ class MailMessage {
   final String references;
 }
 
+/// A file that travels with a message.
+class AttachedFile {
+  /// [bytes] is the whole content.
+  const new(this.name, this.bytes);
+
+  /// The name the sender gave it. Never use it as a path unchecked.
+  final String name;
+
+  /// The content.
+  final Uint8List bytes;
+}
+
 /// A plain text message about to be sent.
 class Draft {
   /// [replyTo] is the message being answered, if any.
@@ -187,6 +201,7 @@ class Draft {
     required this.body,
     this.cc = const [],
     this.replyTo,
+    this.attachments = const [],
   });
 
   /// Main recipients.
@@ -203,6 +218,9 @@ class Draft {
 
   /// The message this answers.
   final MailMessage? replyTo;
+
+  /// Files that go along.
+  final List<AttachedFile> attachments;
 
   /// Everybody who gets the message, once each.
   List<String> get recipients => {

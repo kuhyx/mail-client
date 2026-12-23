@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mail_client/app/device_store.dart';
@@ -41,6 +43,31 @@ void main() {
     await again.open(work).markRead(line.id);
     final last = (await open().open(work).list(Folder.inbox)).first;
     expect(last.unread, isFalse);
+  });
+
+  test('carries small files and deletes mail', () async {
+    final [home, _] = await open().accounts.load();
+    final backend = open().open(home);
+    Draft draft(int size) => Draft(
+      to: [Address(home.email)],
+      subject: 'File',
+      body: '',
+      attachments: [AttachedFile('a.bin', Uint8List(size))],
+    );
+    await expectLater(
+      backend.send(draft(1000001)),
+      throwsA(isA<MailException>()),
+    );
+    await backend.send(draft(3));
+
+    final again = open().open(home);
+    final line = (await again.list(Folder.inbox)).first;
+    expect((await again.read(line.id)).attachments, ['a.bin']);
+    expect((await again.attachment(line.id, 0)).bytes, [0, 0, 0]);
+
+    await again.delete(line.id);
+    final left = await open().open(home).list(Folder.inbox);
+    expect(left.map((l) => l.id), isNot(contains(line.id)));
   });
 
   test('keeps the sample accounts fixed', () async {

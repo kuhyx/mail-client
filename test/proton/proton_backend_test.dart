@@ -1,6 +1,9 @@
 @Timeout(Duration(minutes: 2))
 library;
 
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:mail_client/core/accounts.dart';
@@ -143,6 +146,101 @@ void main() {
     await expectLater(fresh.read(id), says('error 500'));
     proton.replace.clear();
     expect((await fresh.read(id)).text, 'Hi');
+  });
+
+  test('sends files that open at both ends', () async {
+    final photo = Uint8List.fromList([
+      for (var i = 0; i < 100000; i++) i * 7 % 256,
+    ]);
+    final files = [
+      AttachedFile('zażółć photo.png', photo),
+      AttachedFile('note.txt', utf8.encode('żółw\n')),
+    ];
+    await alice.send(
+      Draft(
+        to: const [Address('bob@proton.test'), Address('out@gmail.test')],
+        subject: 'Files',
+        body: 'Look',
+        attachments: files,
+      ),
+    );
+    final bob = open(
+      await protonLogin(
+        email: 'bob',
+        password: sim.password,
+        ask: (_) async => null,
+        api: ProtonApi(host: sim.proton),
+        offload: inPlace,
+      ),
+    );
+    for (final (backend, folder) in [
+      (bob, Folder.inbox),
+      (alice, Folder.sent),
+    ]) {
+      final line = (await backend.list(folder)).first;
+      final message = await backend.read(line.id);
+      expect(message.text, 'Look');
+      // The simulator puts them in an order of its own.
+      expect(message.attachments, unorderedEquals(files.map((f) => f.name)));
+      for (final file in files) {
+        final got = await backend.attachment(
+          line.id,
+          message.attachments.indexOf(file.name),
+        );
+        expect(got.name, file.name);
+        expect(got.bytes, file.bytes, reason: file.name);
+      }
+    }
+
+    final forms = proton.bodies['POST /mail/v4/attachments']!
+        .cast<Map<String, String>>();
+    expect(forms.map((f) => f['MIMEType']), ['image/png', 'text/plain']);
+    // Outside Proton the files' keys go along with the package.
+    final sent =
+        proton.bodies.entries
+                .firstWhere((e) => e.key.startsWith('POST /mail/v4/messages/'))
+                .value
+                .single!
+            as Map<String, dynamic>;
+    final package = (sent['Packages'] as List).single as Map<String, dynamic>;
+    expect(package['Type'], 1 | 4);
+    final keys = package['AttachmentKeys'] as Map<String, dynamic>;
+    expect(keys, hasLength(2));
+    for (final {'Key': String key, 'Algorithm': String name}
+        in keys.values.cast<Map<String, dynamic>>()) {
+      expect(name, 'aes${base64.decode(key).length * 8}');
+    }
+  });
+
+  test('fetches files from inside a MIME tree', () async {
+    final id = (await keep(_mime)).id;
+    onRead(id, (json) => json['MIMEType'] = 'multipart/mixed');
+    final file = await alice.attachment(id, 0);
+    expect(file.name, 'bill.pdf');
+    expect(file.bytes, [0, 0, 0]);
+    await expectLater(alice.attachment(id, 2), says('no such attachment'));
+    proton.change.clear();
+    await expectLater(alice.attachment(id, 0), says('no such attachment'));
+  });
+
+  test('says why a file cannot be fetched', () async {
+    final id = (await keep('Hi')).id;
+    onRead(id, (json) {
+      json['Attachments'] = [
+        {'ID': 'a', 'Name': 'a.txt', 'KeyPackets': 'AAAA'},
+      ];
+    });
+    await expectLater(alice.attachment(id, 0), says('error 422'));
+    proton.replace['GET /mail/v4/attachments/a'] = () =>
+        http.Response('junk', 200);
+    await expectLater(alice.attachment(id, 0), says('cannot be decrypted'));
+  });
+
+  test('moves messages to the trash', () async {
+    final id = (await keep('Drop')).id;
+    await alice.delete(id);
+    final left = await alice.list(Folder.sent);
+    expect(left.map((l) => l.id), isNot(contains(id)));
   });
 
   test('ties an answer to the message it answers', () async {

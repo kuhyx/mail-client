@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mail_client/cli/cli.dart';
@@ -253,11 +254,79 @@ void main() {
     expect(answer.replyTo?.summary.id, '1');
   });
 
+  test('sends files, with or without text', () async {
+    final dir = Directory.systemTemp.createTempSync('mail-client');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File('${dir.path}/a,b.txt').writeAsStringSync('one');
+    File('${dir.path}/c.txt').writeAsStringSync('two');
+    final sent = await run(
+      'send -a a@x.pl --to z@x.pl -s Hi '
+      '--attach ${dir.path}/a,b.txt --attach ${dir.path}/c.txt',
+    );
+    expect(sent, {
+      'sent': ['z@x.pl'],
+      'attachments': ['a,b.txt', 'c.txt'],
+    });
+    final [first, second] = world.backends['a@x.pl']!.sent.single.attachments;
+    expect(utf8.decode(first.bytes), 'one');
+    expect(second.name, 'c.txt');
+
+    await run('send -a a@x.pl --to z@x.pl -s Hi --attach ${dir.path}/none');
+    expect(code, 1);
+    expect(console.notes.single, contains('Cannot read ${dir.path}/none: No'));
+    expect(world.backends['a@x.pl']!.sent, hasLength(1));
+  });
+
+  test('saves attachments under harmless names', () async {
+    final dir = Directory.systemTemp.createTempSync('mail-client');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final names = [
+      '../../a.txt',
+      'a.txt',
+      'a.txt',
+      '.rc',
+      'x\u202etxt.sh',
+      '..',
+    ];
+    final backend = world.backends['a@x.pl']!;
+    backend.messages['1'] = MailMessage(
+      summary: line('a@x.pl', '1'),
+      attachments: names,
+    );
+    backend.files['1'] = [
+      for (final name in names) AttachedFile(name, utf8.encode(name)),
+    ];
+    final json = await run('save -a a@x.pl --dir ${dir.path} 1') as Map;
+    expect(json['saved'], [
+      for (final name in [
+        'a.txt',
+        'a (1).txt',
+        'a (2).txt',
+        '.rc',
+        'xtxt.sh',
+        'unnamed file',
+      ])
+        '${dir.path}/$name',
+    ]);
+    expect(File('${dir.path}/a.txt').readAsStringSync(), '../../a.txt');
+
+    await run('save -a a@x.pl --dir ${dir.path}/none 1');
+    expect(code, 1);
+    expect(console.notes.single, contains('Cannot write ${dir.path}/none/'));
+  });
+
+  test('moves a message to the trash', () async {
+    expect(await run('delete -a a@x.pl 1'), {'trashed': '1'});
+    expect(world.backends['a@x.pl']!.deleted, ['1']);
+  });
+
   test('explains misuse with exit code 64', () async {
     for (final (args, hint) in [
       ('nonsense', 'Could not find a command'),
       ('list --page x', '--page is a number'),
       ('read -a a@x.pl', 'Give one message id'),
+      ('delete -a a@x.pl', 'Give one message id'),
+      ('save -a a@x.pl', 'Give one message id'),
       ('add --kind gmail', 'Give one address'),
       ('remove', 'Give one address'),
       ('setup', 'Give the addresses'),
