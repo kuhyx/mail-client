@@ -196,12 +196,7 @@ class _SetupCommand extends _MailCommand {
   @override
   Future<void> run() async {
     if (args.rest.isEmpty) usageException('Give the addresses.');
-    final wanted = {
-      for (final address in args.rest)
-        address.toLowerCase():
-            _domains[address.toLowerCase().split('@').last] ??
-            usageException('Use "mail-client add --kind" for $address.'),
-    };
+    final wanted = Map.fromEntries(args.rest.map(_place));
     final phone = args.flag('phone');
     // Before anyone types a password for nothing.
     if (phone) await giveToPhone(const []);
@@ -224,6 +219,18 @@ class _SetupCommand extends _MailCommand {
       'ready': [...wanted.keys],
       'phone': phone,
     });
+  }
+
+  // "me@gmail.com", or "gmail:me@firm.com" where the domain does not tell.
+  MapEntry<String, AccountKind> _place(String text) {
+    final [...before, email] = text.toLowerCase().split(':');
+    final kind = before.isEmpty
+        ? _domains[email.split('@').last]
+        : AccountKind.values.asNameMap()[before.join(':')];
+    return MapEntry(
+      email,
+      kind ?? usageException('Write gmail:$email or proton:$email.'),
+    );
   }
 
   // The stored account, unless its server refuses it by now.

@@ -61,6 +61,19 @@ way to add a Proton account to a phone without a browser, because Proton may
 want you to solve a puzzle on a web page. The accounts reach the phone through
 `adb`, and other apps cannot send any or read them.
 
+If your address is at your own domain, say who runs it: `gmail:me@firm.com` or
+`proton:me@firm.com`.
+
+There is also a script that does more of it for you:
+
+```bash
+scripts/mail_setup.py --phone me@gmail.com me@proton.me
+```
+
+It takes each Gmail app password as soon as you mark it on Google's page (on X11
+with `xclip`; otherwise you paste it). At the end every account sends one mail to
+itself and reads it, so you know that it works. `--help` lists the rest.
+
 ## Command line
 
 The command prints JSON, so scripts and language models can use it. Errors go
@@ -81,9 +94,9 @@ echo "Yes!" | mail-client send --account me@gmail.com --reply-to inbox:123
 ## Development
 
 `tool/check.sh` runs everything a change has to pass: format, analysis, tests
-and 100 % line coverage. The tests also need Go, for `tool/mailsim`, a local
-mail server that speaks IMAP, SMTP and Proton's API. Its `go.sum` is not in
-the repository because it is large and generated.
+and 100 % line coverage. The tests also need `coverage` (Python) and Go. Go is
+for `tool/mailsim`, a local mail server that speaks IMAP, SMTP and Proton's
+API. Its `go.sum` is not in the repository because it is large and generated.
 
 To try the app without a real account, build the simulator, start
 `dart run tool/demo.dart`, and in another terminal run

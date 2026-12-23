@@ -27,6 +27,8 @@ one JSON command line over the same core. `README.md` says what it can do.
   accounts through adb (`phone.dart`) into `HandoverProvider.kt`; the app takes
   them on start and resume (`lib/core/handover.dart`). The phone gets a Proton
   session of its own, because Proton's refresh tokens work once.
+- `scripts/mail_setup.py`: `setup` with less typing, then one real test mail per
+  account (tests: `test/scripts/`).
 - `lib/app/` and `lib/main.dart`: the screens. `mailbox_model.dart` holds the
   state, `home_page.dart` shows one or two panes.
 - `lib/main_site.dart` and `lib/site/`: the browser version, a made-up mailbox

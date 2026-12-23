@@ -105,6 +105,20 @@ void main() {
     expect(console.pages, [Uri.parse('https://puzzle.pl')]);
   });
 
+  test('sets up accounts at a domain of their own', () async {
+    final json = await run(
+      'setup gmail:Me@firm.com proton:me@home.org',
+      answers: ['ab cd', 'secret'],
+    );
+    expect(json, {
+      'ready': ['me@firm.com', 'me@home.org'],
+      'phone': false,
+    });
+    expect([
+      for (final account in await world.accounts.load()) account.kind.name,
+    ], containsAllInOrder(['gmail', 'proton']));
+  });
+
   test('sets several accounts up on the PC', () async {
     final json = await run(
       'setup Me@gmail.com me@proton.me',
@@ -247,7 +261,8 @@ void main() {
       ('add --kind gmail', 'Give one address'),
       ('remove', 'Give one address'),
       ('setup', 'Give the addresses'),
-      ('setup me@gmail.com me@x.pl', 'add --kind'),
+      ('setup me@gmail.com me@x.pl', 'gmail:me@x.pl or proton:me@x.pl'),
+      ('setup imap:me@x.pl', 'gmail:me@x.pl or proton:me@x.pl'),
       ('send -a a@x.pl -s Hi', '--to'),
       ('send -a a@x.pl --to z@x.pl', '--subject'),
       ('send -a a@x.pl --to z@x.pl -s Hi', 'Pipe the text in'),

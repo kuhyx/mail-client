@@ -6,3 +6,7 @@ dart format --output=none --set-exit-if-changed bin lib test tool
 flutter analyze
 flutter test --coverage
 dart run tool/coverage.dart
+
+export COVERAGE_FILE=coverage/.python
+coverage run --include=scripts/mail_setup.py -m unittest discover -s test/scripts
+coverage report --show-missing --fail-under=100
