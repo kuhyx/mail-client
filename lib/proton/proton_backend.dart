@@ -48,7 +48,7 @@ class ProtonBackend implements MailBackend {
       },
     );
     return [
-      for (final json in answer['Messages'] as List)
+      for (final json in (answer['Messages'] as List?) ?? const [])
         _summary(json as Map<String, dynamic>),
     ];
   }

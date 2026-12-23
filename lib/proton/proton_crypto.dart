@@ -53,13 +53,8 @@ PrivateKey? _unlock(String armored, String Function() passphrase) {
 /// Decrypts an [armored] message to text.
 String decryptText(String armored, List<PrivateKey> keys) {
   try {
-    final data = OpenPGP.decrypt(
-      _bare(armored),
-      decryptionKeys: keys,
-    ).literalData;
-    return data.text.isNotEmpty
-        ? data.text
-        : utf8.decode(data.binary, allowMalformed: true);
+    final data = OpenPGP.decrypt(_bare(armored), decryptionKeys: keys);
+    return utf8.decode(data.literalData.binary, allowMalformed: true);
     // dart_pg reports damage as Errors and Exceptions of varying type.
     // ignore: avoid_catches_without_on_clauses
   } catch (_) {

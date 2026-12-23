@@ -12,10 +12,13 @@ import 'package:mail_client/core/models.dart';
 class ImapBackend implements MailBackend {
   /// [account] needs the secret `password`. The secrets `imap`, `smtp` (both
   /// `host:port`) and `plain` point it at a test server.
-  new(this.account);
+  new(this.account, {this.patience = const Duration(seconds: 60)});
 
   /// The account to open.
   final Account account;
+
+  /// How long one call may take.
+  final Duration patience;
 
   bool get _secure => account.secrets['plain'] != 'yes';
 
@@ -26,7 +29,7 @@ class ImapBackend implements MailBackend {
 
   Future<T> _guard<T>(Future<T> Function() action) async {
     try {
-      return await action().timeout(const Duration(seconds: 60));
+      return await action().timeout(patience);
     } on em.ImapException catch (error) {
       throw MailException('${account.email}: ${error.message}');
     } on em.SmtpException catch (error) {

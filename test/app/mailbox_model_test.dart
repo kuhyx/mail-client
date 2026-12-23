@@ -49,6 +49,15 @@ void main() {
     expect(ids(), hasLength(62));
   });
 
+  test('stops at the account that reaches back the least', () async {
+    one.pages[Folder.inbox] = [page(a, 1000)];
+    two.pages[Folder.inbox] = [page(b, 1010)];
+    await model.start();
+    // Until 981, the end of what the second account has loaded.
+    expect(ids(), hasLength(pageSize + 20));
+    expect(ids().last, '981');
+  });
+
   test('keeps older pages on refresh and drops what is gone', () async {
     one.pages[Folder.inbox] = [page(a, 1000), page(a, 970)];
     await model.start();
