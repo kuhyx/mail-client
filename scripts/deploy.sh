@@ -21,6 +21,7 @@ readonly DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 readonly APP_DIR="$DATA/mail-client"
 readonly BIN_DIR="$HOME/.local/bin"
 readonly CHECK_SECS=6
+readonly SHARED_KEY="${SHARED_KEY_PROPS:-$HOME/.android/release/key.properties}"
 export PHONE_LEASE_OWNER="${PHONE_LEASE_OWNER:-deploy:mail-client}"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/sdk/foss-android-sdk}"
 
@@ -65,9 +66,17 @@ check_pc() {
 }
 
 deploy_phone() {
+    local stage
     adb -s "$SERIAL" get-state >/dev/null 2>&1 || die "phone $SERIAL is not connected"
-    [[ -f android/key.properties ]] || die "no android/key.properties in $REPO"
-    ADB_SERIAL="$SERIAL" bash "$HOME/.claude/scripts/phone_deploy.sh" "$REPO" --release
+    if [[ ! -e android/key.properties ]]; then
+        [[ -f $SHARED_KEY ]] || die "no signing key at $SHARED_KEY"
+        ln -s "$SHARED_KEY" android/key.properties
+    fi
+    # Stages, because each one has to end within phone_deploy's 60 s.
+    for stage in prep kernel aot dart kotlin assemble install; do
+        ADB_SERIAL="$SERIAL" bash "$HOME/.claude/scripts/phone_deploy.sh" \
+            "$REPO" --release --stage "$stage"
+    done
     [[ -n "$(adb -s "$SERIAL" shell pidof "$PKG" | tr -d '\r' || true)" ]] \
         || die "$PKG is not running on the phone"
     echo "deploy: phone runs $(git rev-parse --short HEAD)"
