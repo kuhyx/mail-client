@@ -26,6 +26,8 @@ dependencies:
   http: 1.7.0
   # Flutter 3.50 deprecates package:flutter/material.dart; Material lives here.
   material_ui: 1.14.0
+  # The AES block cipher for attached files; dart_pg uses it too.
+  pointycastle: 4.0.0
   url_launcher: 6.3.3
 
 dev_dependencies:

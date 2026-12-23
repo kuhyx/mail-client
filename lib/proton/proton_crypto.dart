@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:dart_pg/dart_pg.dart';
 import 'package:mail_client/core/models.dart';
+import 'package:mail_client/proton/file_cipher.dart';
 
 /// An armored private key and the token that unlocks it.
 ///
@@ -80,19 +81,17 @@ String encryptText(String text, PrivateKey key) => OpenPGP.encryptCleartext(
 
 /// Encrypts the content of a file to [key].
 SealedFile sealFile(Uint8List bytes, PrivateKey key) {
-  final message = OpenPGP.encryptBinaryData(
-    bytes,
-    encryptionKeys: [key.publicKey],
-  );
+  final owner = [key.publicKey];
+  final session = OpenPGP.generateSessionKey(owner, SymmetricAlgorithm.aes256);
   final signature = OpenPGP.signDetached(OpenPGP.createLiteralMessage(bytes), [
     key,
   ]);
   return (
-    keyPackets: message.packetList
-        .whereType<PublicKeyEncryptedSessionKeyPacket>()
-        .single
-        .encode(),
-    data: _dataPacket(message.packetList),
+    keyPackets: OpenPGP.encryptSessionKey(
+      session,
+      encryptionKeys: owner,
+    ).encode(),
+    data: encryptFile(bytes, session.encryptionKey),
     signature: signature.packetList.encode(),
   );
 }
@@ -107,6 +106,15 @@ Uint8List openFile(
     final whole = PacketList.decode(
       Uint8List.fromList([...keyPackets, ...data]),
     );
+    final session = OpenPGP.decryptSessionKey(whole, decryptionKeys: keys);
+    final sealed = whole
+        .whereType<SymEncryptedIntegrityProtectedDataPacket>()
+        .firstOrNull;
+    if (sealed != null &&
+        sealed.aead == null &&
+        session.symmetric.name.startsWith('aes')) {
+      return decryptFile(sealed.encrypted, session.encryptionKey);
+    }
     return OpenPGP.decryptMessage(
       EncryptedMessage(whole),
       decryptionKeys: keys,

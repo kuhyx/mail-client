@@ -156,13 +156,15 @@ class _HomePageState extends State<HomePage> {
                 ),
                 title: Text('${picked.length} selected'),
                 actions: [
-                  selectAll,
                   if (_model.folder == Folder.inbox)
                     IconButton(
                       onPressed: () => _move(picked, Place.archive),
                       tooltip: 'Archive selected',
                       icon: const Icon(Icons.archive_outlined),
                     ),
+                  // Where it is in the other bar: a second tap there
+                  // must not move anything.
+                  selectAll,
                   IconButton(
                     onPressed: () => _move(picked, Place.trash),
                     tooltip: 'Delete selected',

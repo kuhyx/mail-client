@@ -22,7 +22,8 @@ one JSON command line over the same core. `README.md` says what it can do.
   finds and adds the files of a message, also for Proton.
 - `lib/proton/`: Proton's own API. `srp.dart` is the login proof,
   `proton_login.dart` the sign-in steps, `proton_crypto.dart` the PGP work
-  (in isolates), `proton_api.dart` the HTTP client that renews tokens,
+  (in isolates; `file_cipher.dart` does attached files, because dart_pg takes
+  minutes for a photo), `proton_api.dart` the HTTP client that renews tokens,
   `proton_backend.dart` the mailbox.
 - `lib/cli/` and `bin/mail.dart`: the command line. `setup_command.dart` and
   `files.dart` (`--attach`, `save`) are parts of it. `setup --phone` pipes

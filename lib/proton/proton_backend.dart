@@ -119,7 +119,7 @@ class ProtonBackend implements MailBackend {
           ? body
           : '',
       attachments: [
-        for (final file in _files(json)) file['Name'] as String,
+        for (final file in _files(json)) _fileName(file),
         if (mime != null) ...attachmentNames(mime),
       ],
       messageId: externalId.isEmpty ? '' : '<$externalId>',
@@ -143,7 +143,7 @@ class ProtonBackend implements MailBackend {
     );
     final packets = base64.decode(file['KeyPackets'] as String);
     return AttachedFile(
-      file['Name'] as String,
+      _fileName(file),
       await offload(_opening(packets, data, keys)),
     );
   }
@@ -226,6 +226,11 @@ class ProtonBackend implements MailBackend {
       },
     );
   }
+
+  // Proton leaves the marker of an encoded name (RFC 2231) in place.
+  static String _fileName(Map<String, dynamic> file) =>
+      (file['Name'] as String).replaceFirst(_marker, '');
+  static final _marker = RegExp("^utf-8''", caseSensitive: false);
 
   // Puts one file next to the draft [message]; returns the file's id.
   Future<String> _upload(String message, String name, SealedFile file) async {

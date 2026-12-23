@@ -124,12 +124,13 @@ void main() {
         ..['ExternalID'] = null
         ..['Attachments'] = [
           {'Name': 'photo.jpg'},
+          {'Name': "UTF-8''notes ąę.txt"},
         ];
     });
     final html = await alice.read(id);
     expect(html.html, contains('<b>bold words</b>'));
     expect(html.text, isEmpty);
-    expect(html.attachments, ['photo.jpg']);
+    expect(html.attachments, ['photo.jpg', 'notes ąę.txt']);
     expect(html.messageId, isEmpty);
   });
 

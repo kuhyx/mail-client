@@ -22,7 +22,9 @@ class TextPart {
 
 /// The body of [message] in reading order.
 List<TextPart> bodyParts(MailMessage message) {
-  if (message.text.trim().isNotEmpty) return _linkify(message.text.trim());
+  // Mail ends its lines with CRLF.
+  final text = message.text.replaceAll('\r\n', '\n').trim();
+  if (text.isNotEmpty) return _linkify(text);
   final writer = _Writer();
   _walk(parse(message.html).body!, writer, null);
   return writer.parts;

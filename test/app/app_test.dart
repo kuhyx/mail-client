@@ -270,8 +270,11 @@ void main() {
     await tester.pumpAndSettle();
     await press('Archive selected');
     expect(world.backends[b]!.moved[Place.archive], ['2']);
+    // A double tap must not hit another button.
+    final place = tester.getCenter(find.byTooltip('Select all'));
     await press('Select all');
     expect(find.text('3 selected'), findsOneWidget);
+    expect(tester.getCenter(find.byTooltip('Select all')), place);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Inbox'), findsOneWidget);

@@ -30,6 +30,8 @@ void main() {
   test('prefers the plain text and copes with no body', () {
     expect(bodyText(_mail(text: 'plain', html: '<p>rich</p>')), 'plain');
     expect(bodyText(_mail()), '');
+    // Mail ends its lines with CRLF.
+    expect(bodyText(_mail(text: 'one\r\n\r\ntwo\r\n')), 'one\n\ntwo');
   });
 
   test('lays HTML out as text', () {
