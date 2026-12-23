@@ -77,6 +77,9 @@ Future<Account> protonLogin({
           'x-pm-human-verification-token': puzzle.token,
           'x-pm-human-verification-token-type': puzzle.methods,
         };
+      } on PuzzleNotSolvedException {
+        if (solved.isEmpty) rethrow;
+        solved = const {}; // Asking without one brings up a new puzzle.
       }
     }
   }

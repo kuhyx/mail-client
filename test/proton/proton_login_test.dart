@@ -98,6 +98,39 @@ void main() {
     await expectLater(logIn(), says('could not prove'));
   });
 
+  test('shows a new puzzle when the last one was not solved', () async {
+    final tokens = ['tok1', 'tok2'];
+    final sent = <String?>[];
+    proton.replace[_auth] = () {
+      final token = proton.headers['x-pm-human-verification-token'];
+      sent.add(token);
+      if (tokens.length == 1 && token == null) proton.replace.remove(_auth);
+      return token == null
+          ? jsonAnswer({
+              'Code': 9001,
+              'Details': {
+                'HumanVerificationToken': tokens.removeAt(0),
+                'HumanVerificationMethods': ['captcha'],
+              },
+            }, 422)
+          : jsonAnswer({
+              'Code': 12087,
+              'Error': 'CAPTCHA validation failed',
+            }, 422);
+    };
+    await logIn(answers: ['', '']);
+    expect(
+      [for (final question in asked) (question as PuzzleQuestion).page.query],
+      ['methods=captcha&token=tok1', 'methods=captcha&token=tok2'],
+    );
+    expect(sent, [null, 'tok1', null]);
+
+    // Without a puzzle behind it there is nothing to ask again.
+    proton.replace[_auth] = () =>
+        jsonAnswer({'Code': 12087, 'Error': 'CAPTCHA validation failed'}, 422);
+    await expectLater(logIn(), says('CAPTCHA validation failed'));
+  });
+
   test('passes the human check and tries again', () async {
     http.Response puzzle() {
       proton.replace.clear();

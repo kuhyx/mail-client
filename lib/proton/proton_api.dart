@@ -10,6 +10,13 @@ const protonHost = 'https://mail.proton.me/api';
 
 const _ok = {1000, 1001};
 const _humanVerification = 9001;
+const _puzzleNotSolved = 12087;
+
+/// Proton does not take the puzzle for solved.
+class PuzzleNotSolvedException extends MailException {
+  /// Shows [message], Proton's own words.
+  const new(super.message);
+}
 
 /// Proton wants proof that a human is signing in.
 class HumanVerificationException extends MailException {
@@ -143,9 +150,11 @@ class ProtonApi {
       );
     }
     if (response.statusCode >= 400 || (code is int && !_ok.contains(code))) {
-      throw MailException(
-        'Proton: ${answer['Error'] ?? 'error ${response.statusCode}'}',
-      );
+      final problem =
+          'Proton: ${answer['Error'] ?? 'error ${response.statusCode}'}';
+      throw code == _puzzleNotSolved
+          ? PuzzleNotSolvedException(problem)
+          : MailException(problem);
     }
     return answer;
   }

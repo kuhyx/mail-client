@@ -23,9 +23,8 @@ class Terminal implements CliConsole {
 
   @override
   Future<String?> ask(String question, {bool hidden = false}) async {
-    final silent = hidden && _input.hasTerminal;
     _errors.write('$question: ');
-    if (silent) _input.echoMode = false;
+    final silent = hidden && _input.hasTerminal && _hideTyping();
     try {
       return _input.readLineSync(encoding: utf8);
     } finally {
@@ -33,6 +32,16 @@ class Terminal implements CliConsole {
         _input.echoMode = true;
         _errors.writeln();
       }
+    }
+  }
+
+  // Dart also takes /dev/null for a terminal; there is nothing to hide there.
+  bool _hideTyping() {
+    try {
+      _input.echoMode = false;
+      return true;
+    } on StdinException {
+      return false;
     }
   }
 

@@ -6,16 +6,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mail_client/cli/terminal.dart';
 
 class _Stdin extends Stream<List<int>> implements Stdin {
-  new(this.text, {required this.hasTerminal});
+  new(this.text, {required this.hasTerminal, this.canHide = true});
 
   final String text;
+  final bool canHide;
   final echoes = <bool>[];
 
   @override
   final bool hasTerminal;
 
   @override
-  set echoMode(bool value) => echoes.add(value);
+  set echoMode(bool value) => canHide
+      ? echoes.add(value)
+      : throw const StdinException('Inappropriate ioctl for device');
 
   @override
   String? readLineSync({
@@ -64,6 +67,12 @@ void main() {
       ..note('hint');
     expect('$out', '{}\n');
     expect('$err', 'Password: \nCode: Password: hint\n');
+  });
+
+  test('reads on where typing cannot be hidden, as from /dev/null', () async {
+    final nothing = _Stdin('x', hasTerminal: true, canHide: false);
+    final terminal = Terminal(nothing, StringBuffer(), StringBuffer());
+    expect(await terminal.ask('Password', hidden: true), 'x');
   });
 
   test('opens pages in the browser when there is one', () async {
