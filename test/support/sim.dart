@@ -7,7 +7,7 @@ import 'package:mail_client/core/secret_store.dart';
 
 /// Throwaway mail servers on this machine; see tool/mailsim.
 class Sim {
-  Sim._(this._process, this._info);
+  new _(this._process, this._info);
 
   final Process _process;
   final Map<String, dynamic> _info;

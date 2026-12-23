@@ -83,7 +83,7 @@ class ProtonBackend implements MailBackend {
         (await _api.call('GET', path))['Message'] as Map<String, dynamic>;
     final keys = await _keys(json['AddressID'] as String);
     final armored = json['Body'] as String;
-    final body = await offload(() => decryptText(armored, keys));
+    final body = await offload(_decrypting(armored, keys));
     final type = json['MIMEType'] as String;
     // PGP/MIME mail from outside arrives as one encrypted MIME tree.
     final mime = type.startsWith('multipart/')
@@ -134,9 +134,8 @@ class ProtonBackend implements MailBackend {
       orElse: () => addresses.first,
     );
     final key = (await _keys(own['ID'] as String)).first;
-    final text = draft.body;
     final (stored, package) = await offload(
-      () => (encryptText(text, key), buildPackage(text, key, recipients)),
+      _encrypting(draft.body, key, recipients),
     );
 
     List<Map<String, String>> convert(List<Address> list) => [
@@ -202,13 +201,7 @@ class ProtonBackend implements MailBackend {
             ),
         ];
         final passphrase = account.secrets['passphrase']!;
-        return await offload(
-          () => unlockKeys(
-            userKeys: userKeys,
-            addressKeys: locked,
-            passphrase: passphrase,
-          ),
-        );
+        return await offload(_unlocking(userKeys, locked, passphrase));
       });
 
   Future<(List<String>, List<Map<String, dynamic>>)> _loadKeyring() =>
@@ -230,6 +223,28 @@ class ProtonBackend implements MailBackend {
     );
   }
 }
+
+// Made here rather than inline: see [Offload].
+String Function() _decrypting(String armored, List<PrivateKey> keys) =>
+    () => decryptText(armored, keys);
+
+(String, Map<String, dynamic>) Function() _encrypting(
+  String text,
+  PrivateKey key,
+  Map<String, String?> recipients,
+) =>
+    () => (encryptText(text, key), buildPackage(text, key, recipients));
+
+List<PrivateKey> Function() _unlocking(
+  List<String> userKeys,
+  List<LockedKey> addressKeys,
+  String passphrase,
+) =>
+    () => unlockKeys(
+      userKeys: userKeys,
+      addressKeys: addressKeys,
+      passphrase: passphrase,
+    );
 
 // Keeps the result of [make], but not its failures.
 Future<T> _remember<T>(

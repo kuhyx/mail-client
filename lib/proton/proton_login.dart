@@ -6,6 +6,9 @@ import 'package:mail_client/proton/proton_crypto.dart';
 import 'package:mail_client/proton/srp.dart';
 
 /// Runs heavy work away from the screen; tests run it in place.
+///
+/// Work goes to another isolate together with every variable in its scope, so
+/// closures for it are made in functions that hold nothing but plain data.
 typedef Offload = Future<T> Function<T>(T Function() work);
 
 /// The default [Offload].
@@ -100,28 +103,24 @@ Future<Account> protonLogin({
             (salt) => salt['ID'] == keys.first['ID'],
           )['KeySalt']
           as String?;
-  final armored = [for (final key in keys) key['PrivateKey'] as String];
-  final passphrase = await offload(() {
-    final phrase = salt == null
-        ? keyPassword
-        : keyPassphrase(keyPassword, salt);
-    // Fails here, not at the first message, when the password is wrong.
-    unlockKeys(
-      userKeys: const [],
-      addressKeys: [(armored: armored.first, token: null)],
-      passphrase: phrase,
-    );
-    return phrase;
-  });
+  final armored = keys.first['PrivateKey'] as String;
+  final passphrase = await offload(
+    _checkedPassphrase(keyPassword, salt, armored),
+  );
 
-  // Proton also takes a bare user name; the account goes by its address.
-  final addresses =
-      (await proton.call('GET', '/core/v4/addresses'))['Addresses'] as List;
-  final address = (addresses.first as Map)['Email'] as String;
+  // Proton also takes a bare user name, and an account can have many
+  // addresses: the one typed in wins, else the main one.
+  final addresses = [
+    for (final address
+        in (await proton.call('GET', '/core/v4/addresses'))['Addresses']
+            as List)
+      ((address as Map)['Email'] as String).toLowerCase(),
+  ];
+  final typed = email.toLowerCase();
 
   return Account(
     kind: AccountKind.proton,
-    email: address.toLowerCase(),
+    email: addresses.contains(typed) ? typed : addresses.first,
     secrets: {
       ...sessionSecrets(session),
       'passphrase': passphrase,
@@ -150,15 +149,7 @@ Future<Map<String, dynamic>> _authenticate(
     body: {'Username': email},
     headers: headers,
   );
-  final proofs = await offload(
-    () => srpProofs(
-      version: info['Version'] as int,
-      password: password,
-      salt: info['Salt'] as String,
-      modulus: readModulus(info['Modulus'] as String),
-      serverEphemeral: info['ServerEphemeral'] as String,
-    ),
-  );
+  final proofs = await offload(_proofs(info, password));
   final auth = await api.call(
     'POST',
     '/auth/v4',
@@ -177,3 +168,27 @@ Future<Map<String, dynamic>> _authenticate(
   }
   return auth;
 }
+
+SrpProofs Function() _proofs(Map<String, dynamic> info, String password) =>
+    () => srpProofs(
+      version: info['Version'] as int,
+      password: password,
+      salt: info['Salt'] as String,
+      modulus: readModulus(info['Modulus'] as String),
+      serverEphemeral: info['ServerEphemeral'] as String,
+    );
+
+String Function() _checkedPassphrase(
+  String password,
+  String? salt,
+  String armored,
+) => () {
+  final phrase = salt == null ? password : keyPassphrase(password, salt);
+  // Fails here, not at the first message, when the password is wrong.
+  unlockKeys(
+    userKeys: const [],
+    addressKeys: [(armored: armored, token: null)],
+    passphrase: phrase,
+  );
+  return phrase;
+};

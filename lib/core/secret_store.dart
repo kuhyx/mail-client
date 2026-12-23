@@ -18,6 +18,14 @@ class SecretToolStore implements SecretStore {
   /// [executable] and [entry] are replaceable for tests.
   const new({this.executable = 'secret-tool', this.entry = 'accounts'});
 
+  /// The user's own entry, or the one named by `MAIL_CLIENT_PROFILE`; that
+  /// keeps trials away from the real accounts.
+  factory forProfile([Map<String, String>? environment]) => SecretToolStore(
+    entry:
+        (environment ?? Platform.environment)['MAIL_CLIENT_PROFILE'] ??
+        'accounts',
+  );
+
   /// The program to run.
   final String executable;
 
@@ -59,6 +67,10 @@ class SecretToolStore implements SecretStore {
 
   @override
   Future<void> write(String value) async {
+    // secret-tool cuts longer input off without a word.
+    if (utf8.encode(value).length > 8192) {
+      throw const MailException('The keyring entry is full.');
+    }
     final (code, _, error) = await _run([
       'store',
       '--label=Mail client accounts',

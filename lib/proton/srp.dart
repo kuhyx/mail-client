@@ -12,6 +12,7 @@ import 'dart:typed_data';
 import 'package:bcrypt/bcrypt.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dart_pg/dart_pg.dart';
+import 'package:mail_client/core/models.dart';
 
 /// Signs every SRP modulus Proton hands out; pinned so a forged modulus
 /// cannot weaken the login.
@@ -34,15 +35,9 @@ const _bits = 2048;
 const int _bytes = _bits ~/ 8;
 
 /// A login that cannot continue safely, for example a forged modulus.
-class SrpException implements Exception {
-  /// Wraps [message], which is shown to the user.
-  const new(this.message);
-
-  /// What went wrong.
-  final String message;
-
-  @override
-  String toString() => message;
+class SrpException extends MailException {
+  /// Wraps the message, which is shown to the user.
+  const new(super.message);
 }
 
 /// What the client sends, and what the server must answer with.
@@ -145,10 +140,26 @@ String _bcrypt(String password, List<int> salt) {
       .split('')
       .map((char) => own[standard.indexOf(char)])
       .join();
-  final hash = BCrypt.hashpw(password, '\$2y\$10\$$encoded').substring(29);
+  final hash = BCrypt.hashpw(
+    _first72(password),
+    '\$2y\$10\$$encoded',
+  ).substring(29);
   // The package rewrites the spare bits of the last salt character; Proton
   // hashes the text as given, so put the original salt back.
   return '\$2y\$10\$$encoded$hash';
+}
+
+// bcrypt reads 72 bytes and ignores the rest; the package refuses instead.
+String _first72(String password) {
+  final bytes = utf8.encode(password);
+  if (bytes.length <= 72) return password;
+  try {
+    return utf8.decode(bytes.sublist(0, 72));
+  } on FormatException {
+    throw const SrpException(
+      'This password is too long for this app: byte 72 is inside a letter.',
+    );
+  }
 }
 
 Uint8List _expand(List<int> data) => Uint8List.fromList([

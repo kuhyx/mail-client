@@ -1,0 +1,73 @@
+import 'package:mail_client/core/accounts.dart';
+import 'package:mail_client/core/backend.dart';
+import 'package:mail_client/core/models.dart';
+import 'package:mail_client/imap/imap_backend.dart';
+import 'package:mail_client/proton/proton_backend.dart';
+import 'package:mail_client/proton/proton_login.dart';
+
+/// Opens the mailbox of an account.
+typedef OpenBackend = MailBackend Function(Account account);
+
+/// Signs in to Proton; [protonLogin] outside tests.
+typedef SignIn = Future<Account> Function({
+  required String email,
+  required String password,
+  required Ask ask,
+});
+
+/// Everything the app and the command line share.
+class Services {
+  /// [open] and [signIn] are replaceable for tests.
+  new(this.accounts, {OpenBackend? open, this.signIn = protonLogin})
+    : open = open ?? ((account) => openBackend(account, accounts));
+
+  /// The configured accounts.
+  final Accounts accounts;
+
+  /// Opens a mailbox.
+  final OpenBackend open;
+
+  /// Signs in to Proton.
+  final SignIn signIn;
+
+  /// Checks a new account and stores it.
+  ///
+  /// Gmail shows app passwords in groups of four; the spaces are dropped.
+  Future<Account> addAccount({
+    required AccountKind kind,
+    required String email,
+    required String password,
+    required Ask ask,
+  }) async {
+    final address = parseAddresses(email).firstOrNull?.email.toLowerCase();
+    if (address == null) throw const MailException('Enter a mail address.');
+    if (password.isEmpty) throw const MailException('Enter the password.');
+    final account = switch (kind) {
+      AccountKind.gmail => Account(
+        kind: kind,
+        email: address,
+        secrets: {'password': password.replaceAll(RegExp(r'\s'), '')},
+      ),
+      AccountKind.proton => await signIn(
+        email: address,
+        password: password,
+        ask: ask,
+      ),
+    };
+    if (kind == AccountKind.gmail) await open(account).list(Folder.inbox);
+    await accounts.save(account);
+    return account;
+  }
+}
+
+/// The real backend of [account].
+MailBackend openBackend(Account account, Accounts accounts) =>
+    switch (account.kind) {
+      AccountKind.gmail => ImapBackend(account),
+      AccountKind.proton => ProtonBackend(account, accounts),
+    };
+
+/// What to tell the user about [error].
+String problemText(Object error) => error is MailException
+    ? error.message
+    : 'Something unexpected went wrong: $error';
