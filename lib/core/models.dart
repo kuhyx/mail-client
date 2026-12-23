@@ -1,0 +1,239 @@
+/// Plain data shared by the backends, the app and the command line.
+library;
+
+/// The two folders the client shows.
+enum Folder {
+  /// Received mail.
+  inbox,
+
+  /// Mail sent from the account.
+  sent,
+}
+
+/// Which service an account lives on.
+enum AccountKind {
+  /// IMAP and SMTP with an app password.
+  gmail,
+
+  /// Proton's own API, decrypted on this device.
+  proton,
+}
+
+/// A failure the user can act on; [message] is shown as is.
+class MailException implements Exception {
+  /// Wraps [message].
+  const new(this.message);
+
+  /// What went wrong, in plain words.
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// One configured mailbox and what is needed to open it.
+class Account {
+  /// Bundles the address with its [secrets].
+  const new({required this.kind, required this.email, required this.secrets});
+
+  /// Reads the form written by [toJson].
+  factory fromJson(Map<String, dynamic> json) => Account(
+    kind: AccountKind.values.byName(json['kind'] as String),
+    email: json['email'] as String,
+    secrets: (json['secrets'] as Map).cast<String, String>(),
+  );
+
+  /// Which backend opens it.
+  final AccountKind kind;
+
+  /// The address, which also names the account.
+  final String email;
+
+  /// Passwords, tokens and server overrides. Never printed.
+  final Map<String, String> secrets;
+
+  /// The same account with other [secrets].
+  Account withSecrets(Map<String, String> secrets) =>
+      Account(kind: kind, email: email, secrets: secrets);
+
+  /// For the secret store only.
+  Map<String, dynamic> toJson() => {
+    'kind': kind.name,
+    'email': email,
+    'secrets': secrets,
+  };
+}
+
+/// A name and address.
+class Address {
+  /// [name] may be empty.
+  const new(this.email, [this.name = '']);
+
+  /// The bare address.
+  final String email;
+
+  /// The display name, or empty.
+  final String name;
+
+  /// The name when there is one, else the address.
+  String get label => name.isEmpty ? email : name;
+
+  @override
+  String toString() => name.isEmpty ? email : '$name <$email>';
+}
+
+/// One line of a message list.
+class MailSummary {
+  /// [id] is only meaningful to the backend that made it.
+  const new({
+    required this.account,
+    required this.id,
+    required this.from,
+    required this.to,
+    required this.subject,
+    required this.date,
+    required this.unread,
+  });
+
+  /// The address of the account it was found in.
+  final String account;
+
+  /// The backend's own key for the message.
+  final String id;
+
+  /// The sender.
+  final Address from;
+
+  /// The main recipients.
+  final List<Address> to;
+
+  /// The subject, decoded.
+  final String subject;
+
+  /// When it was sent.
+  final DateTime date;
+
+  /// Whether it is still marked unread.
+  final bool unread;
+
+  /// The same line, marked as read.
+  MailSummary asRead() => MailSummary(
+    account: account,
+    id: id,
+    from: from,
+    to: to,
+    subject: subject,
+    date: date,
+    unread: false,
+  );
+
+  /// For the command line.
+  Map<String, dynamic> toJson() => {
+    'account': account,
+    'id': id,
+    'from': '$from',
+    'to': [for (final address in to) '$address'],
+    'subject': subject,
+    'date': date.toUtc().toIso8601String(),
+    'unread': unread,
+  };
+}
+
+/// A message with its body.
+class MailMessage {
+  /// Exactly one of [text] and [html] may be empty.
+  const new({
+    required this.summary,
+    this.cc = const [],
+    this.replyTo = const [],
+    this.text = '',
+    this.html = '',
+    this.attachments = const [],
+    this.messageId = '',
+    this.references = '',
+  });
+
+  /// The list line it belongs to.
+  final MailSummary summary;
+
+  /// Copied recipients.
+  final List<Address> cc;
+
+  /// Where answers go; empty means the sender.
+  final List<Address> replyTo;
+
+  /// The plain text body, or empty.
+  final String text;
+
+  /// The HTML body, or empty.
+  final String html;
+
+  /// Names of the attached files.
+  final List<String> attachments;
+
+  /// The Message-ID header with its angle brackets, or empty.
+  final String messageId;
+
+  /// The References header, or empty.
+  final String references;
+}
+
+/// A plain text message about to be sent.
+class Draft {
+  /// [replyTo] is the message being answered, if any.
+  const new({
+    required this.to,
+    required this.subject,
+    required this.body,
+    this.cc = const [],
+    this.replyTo,
+  });
+
+  /// Main recipients.
+  final List<Address> to;
+
+  /// Copied recipients.
+  final List<Address> cc;
+
+  /// The subject.
+  final String subject;
+
+  /// The plain text body.
+  final String body;
+
+  /// The message this answers.
+  final MailMessage? replyTo;
+
+  /// Everybody who gets the message, once each.
+  List<String> get recipients => {
+    for (final a in [...to, ...cc]) a.email.toLowerCase(),
+  }.toList();
+}
+
+final _address = RegExp(r'^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$');
+
+/// Reads addresses separated by commas, semicolons or spaces.
+///
+/// `Name <address>` is accepted too. Throws a [MailException] naming the
+/// first entry that is no address.
+List<Address> parseAddresses(String input) {
+  final found = <Address>[];
+  for (final part in input.split(RegExp('[,;\n]'))) {
+    final entry = part.trim();
+    if (entry.isEmpty) continue;
+    final named = RegExp(r'^(.*)<([^<>]+)>$').firstMatch(entry);
+    if (named != null) {
+      final name = named[1]!.trim().replaceAll('"', '');
+      found.add(Address(_checked(named[2]!.trim()), name));
+    } else {
+      found.addAll(
+        entry.split(RegExp(r'\s+')).map((e) => Address(_checked(e))),
+      );
+    }
+  }
+  return found;
+}
+
+String _checked(String email) => _address.hasMatch(email)
+    ? email
+    : throw MailException('"$email" is not a mail address.');
