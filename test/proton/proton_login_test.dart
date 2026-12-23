@@ -130,6 +130,47 @@ void main() {
     await expectLater(logIn(), says('cancelled'));
   });
 
+  test(
+    'asks again while Proton does, and shows a token only where it counts',
+    () async {
+      const info = 'POST /auth/v4/info';
+      const users = 'GET /core/v4/users';
+      final wanted = {
+        _auth: ['tok1', 'tok2'],
+        users: ['tok3'],
+      };
+      void puzzleNext(String call) => proton.replace[call] = () {
+        final token = wanted[call]!.removeAt(0);
+        if (wanted[call]!.isEmpty) proton.replace.remove(call);
+        return jsonAnswer({
+          'Code': 9001,
+          'Details': {
+            'HumanVerificationToken': token,
+            'HumanVerificationMethods': ['captcha'],
+          },
+        }, 422);
+      };
+      wanted.keys.forEach(puzzleNext);
+      final shown = <String, List<String?>>{};
+      for (final call in [info, _auth, users]) {
+        proton.change[call] = (_) => (shown[call] ??= []).add(
+          proton.headers['x-pm-human-verification-token'],
+        );
+      }
+      await logIn(answers: ['', '', '']);
+      expect(
+        [for (final question in asked) (question as PuzzleQuestion).page.query],
+        [for (final n in '123'.split('')) 'methods=captcha&token=tok$n'],
+      );
+      // A token may work only once, so the harmless first call never gets it.
+      expect(shown, {
+        info: [null, null, null],
+        _auth: ['tok2'],
+        users: ['tok3'],
+      });
+    },
+  );
+
   test('asks for a code and a mailbox password where needed', () async {
     const confirm = 'POST /auth/v4/2fa';
     proton.replace[confirm] = () => jsonAnswer({'Code': 1000});

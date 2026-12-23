@@ -62,16 +62,28 @@ Future<Account> protonLogin({
     return text;
   }
 
-  Map<String, dynamic> auth;
-  try {
-    auth = await _authenticate(proton, email, password, offload, const {});
-  } on HumanVerificationException catch (puzzle) {
-    await answer(PuzzleQuestion(puzzle.page));
-    auth = await _authenticate(proton, email, password, offload, {
-      'x-pm-human-verification-token': puzzle.token,
-      'x-pm-human-verification-token-type': puzzle.methods,
-    });
+  // As in Proton's Bridge: the last solved puzzle goes along with the sign-in
+  // and the first look at the user, and either one can ask for another.
+  var solved = const <String, String>{};
+  Future<Map<String, dynamic>> asHuman(
+    Future<Map<String, dynamic>> Function() request,
+  ) async {
+    while (true) {
+      try {
+        return await request();
+      } on HumanVerificationException catch (puzzle) {
+        await answer(PuzzleQuestion(puzzle.page));
+        solved = {
+          'x-pm-human-verification-token': puzzle.token,
+          'x-pm-human-verification-token-type': puzzle.methods,
+        };
+      }
+    }
   }
+
+  final auth = await asHuman(
+    () => _authenticate(proton, email, password, offload, solved),
+  );
   final session = ProtonSession.fromJson(auth);
   proton.session = session;
 
@@ -94,7 +106,10 @@ Future<Account> protonLogin({
       ? await answer(const MailboxPasswordQuestion())
       : password;
 
-  final user = (await proton.call('GET', '/core/v4/users'))['User'] as Map;
+  final seen = await asHuman(
+    () => proton.call('GET', '/core/v4/users', headers: solved),
+  );
+  final user = seen['User'] as Map;
   final salts =
       (await proton.call('GET', '/core/v4/keys/salts'))['KeySalts'] as List;
   final keys = (user['Keys'] as List).cast<Map<String, dynamic>>();
@@ -136,18 +151,19 @@ Map<String, String> sessionSecrets(ProtonSession session) => {
   'refresh': session.refresh,
 };
 
+// A solved puzzle may count only once, so [solved] skips the first call, which
+// never asks for one.
 Future<Map<String, dynamic>> _authenticate(
   ProtonApi api,
   String email,
   String password,
   Offload offload,
-  Map<String, String> headers,
+  Map<String, String> solved,
 ) async {
   final info = await api.call(
     'POST',
     '/auth/v4/info',
     body: {'Username': email},
-    headers: headers,
   );
   final proofs = await offload(_proofs(info, password));
   final auth = await api.call(
@@ -159,7 +175,7 @@ Future<Map<String, dynamic>> _authenticate(
       'ClientProof': proofs.clientProof,
       'SRPSession': info['SRPSession'],
     },
-    headers: headers,
+    headers: solved,
   );
   if (auth['ServerProof'] != proofs.serverProof) {
     throw const MailException(
