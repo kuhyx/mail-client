@@ -75,7 +75,8 @@ class _ReaderState extends State<Reader> {
         );
       }
       return SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        // Room at the end, so the Write button never covers the last lines.
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 12,

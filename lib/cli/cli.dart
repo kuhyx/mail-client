@@ -54,7 +54,10 @@ Future<int> runCli(
 
 class _Runner extends CommandRunner<void> {
   new(this._console)
-    : super('mail', 'Read and send mail. Prints JSON; errors go to stderr.');
+    : super(
+        'mail-client',
+        'Read and send mail. Prints JSON; errors go to stderr.',
+      );
 
   final CliConsole _console;
 
@@ -123,7 +126,7 @@ class _AddCommand extends _MailCommand {
   @override
   String get description => 'Add an account; asks for the password.';
   @override
-  String get invocation => 'mail add --kind <gmail|proton> <address>';
+  String get invocation => 'mail-client add --kind <gmail|proton> <address>';
 
   @override
   Future<void> run() async {
@@ -156,7 +159,7 @@ class _RemoveCommand extends _MailCommand {
   @override
   String get description => 'Forget an account. Its mail stays on the server.';
   @override
-  String get invocation => 'mail remove <address>';
+  String get invocation => 'mail-client remove <address>';
 
   @override
   Future<void> run() async {
@@ -241,11 +244,11 @@ class _ReadCommand extends _MailCommand {
   @override
   String get description => 'Show one message as text.';
   @override
-  String get invocation => 'mail read --account <address> <id>';
+  String get invocation => 'mail-client read --account <address> <id>';
 
   @override
   Future<void> run() async {
-    final id = single('message id from "mail list"');
+    final id = single('message id from "mail-client list"');
     final (_, backend) = await mailbox();
     final message = await backend.read(id);
     if (args.flag('mark-read')) await backend.markRead(id);
@@ -278,7 +281,8 @@ class _SendCommand extends _MailCommand {
       'Send a plain text message at once; the text comes from stdin.';
   @override
   String get invocation =>
-      'mail send --account <address> --to <addresses> --subject <text> < body';
+      'mail-client send --account <address> --to <addresses> '
+      '--subject <text> < body';
 
   @override
   Future<void> run() async {

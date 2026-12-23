@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Mail
+Comment=Read and send Gmail and Proton mail
+Exec=@APP@
+Icon=mail-client
+Terminal=false
+Categories=Network;Email;
+StartupWMClass=com.kuhy.mail_client

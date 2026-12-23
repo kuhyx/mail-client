@@ -1,3 +1,81 @@
 # mail-client
 
-new app
+A small mail client for Gmail and Proton Mail, on Linux and Android. All
+accounts share one inbox. You can read mail, reply and write new mail, in the
+app or from the command line.
+
+## What it does and does not do
+
+- Gmail works over IMAP and SMTP with an app password.
+- Proton Mail works directly, without Proton Bridge: the app signs in to
+  Proton's servers and decrypts your mail on your device.
+- HTML mail is shown as text with links. Remote images are never loaded, so
+  senders cannot see that you opened a message. A link shows its real address
+  before it opens.
+- Attachments are listed by name only. Open them in webmail for now.
+- Mail is plain text when sent. There are no drafts, search or notifications.
+- Passwords and tokens are kept in the system keyring on Linux and in the
+  Android keystore. Nothing is sent anywhere but to your mail provider.
+
+This is not an official Proton or Google app. Proton has no public API for
+mail clients, so a change on their side can break the Proton part.
+
+## Install
+
+You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50.3, and
+on Linux `secret-tool` (package `libsecret` or `libsecret-tools`).
+
+```bash
+flutter build linux --release   # build/linux/x64/release/bundle/mail_client
+flutter build apk --release     # build/app/outputs/flutter-apk/app-release.apk
+dart build cli -t bin/mail.dart -o build/cli   # build/cli/bundle/bin/mail
+```
+
+## Add an account
+
+Press "Add account" and pick the kind.
+
+- **Gmail:** turn on 2-step verification, make an app password at
+  <https://myaccount.google.com/apppasswords>, and paste it. Your normal
+  password does not work.
+- **Proton:** use your normal address and password. The app asks for the code
+  from your authenticator app when you have one. Security keys are not
+  supported.
+
+## Command line
+
+The command prints JSON, so scripts and language models can use it. Errors go
+to stderr, and the exit code is 0 only when it worked. It shares its accounts
+with the Linux app.
+
+```bash
+mail-client add --kind gmail me@gmail.com     # asks for the password
+mail-client list --unread
+mail-client read --account me@gmail.com inbox:123
+echo "See you there." | mail-client send --account me@gmail.com \
+    --to ann@example.com --subject Lunch
+echo "Yes!" | mail-client send --account me@gmail.com --reply-to inbox:123
+```
+
+`send` sends at once, without asking.
+
+## Development
+
+`tool/check.sh` runs everything a change has to pass: format, analysis, tests
+and 100 % line coverage. The tests also need Go, for `tool/mailsim`, a local
+mail server that speaks IMAP, SMTP and Proton's API. Its `go.sum` is not in
+the repository because it is large and generated.
+
+To try the app without a real account, build the simulator, start
+`dart run tool/demo.dart`, and in another terminal run
+`MAIL_CLIENT_PROFILE=demo flutter run -d linux`.
+
+```bash
+(cd tool/mailsim && GOFLAGS=-mod=mod go build -o ../../build/mailsim .)
+```
+
+`CLAUDE.md` describes how the code is laid out.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

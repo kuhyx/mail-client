@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mail_client/app/home_page.dart';
+import 'package:mail_client/app/reader.dart';
 import 'package:mail_client/core/backend.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:mail_client/main.dart' as app;
@@ -144,6 +145,9 @@ void main() {
     await tap(tester, 'Subject 2');
     expect(find.text('(empty message)'), findsOneWidget);
     expect(find.text('Reply all'), findsNothing);
+    final reader = tester.getRect(find.byType(Reader));
+    expect(reader.top, tester.getRect(find.byType(AppBar)).bottom);
+    expect(reader.bottom, 900);
     await tap(tester, 'Subject 1');
     expect(find.textContaining('bill.pdf'), findsOneWidget);
   });

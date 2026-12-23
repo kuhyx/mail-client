@@ -1,17 +1,42 @@
-# mail-client
+# CLAUDE.md
 
-new app
-
-Created by todoImplementer from todo note `4bab53c5`. The first session picks the stack that fits the note
-and replaces the placeholders below.
+mail-client: Gmail and Proton Mail for Linux and Android, one Flutter app and
+one JSON command line over the same core. `README.md` says what it can do.
 
 ## Commands
 
-- run: (not chosen yet)
-- test: (not chosen yet)
-- lint: (not chosen yet)
+- run: `MAIL_CLIENT_PROFILE=demo flutter run -d linux` (demo accounts: keep `dart run tool/demo.dart` running)
+- test: `flutter test --reporter=failures-only`
+- test-changed: `scripts/test_changed.sh`
+- lint: `flutter analyze`
+- coverage: `flutter test --coverage --reporter=failures-only`
+- coverage-gaps: `coverage-gaps coverage/lcov.info`
+- check: `tool/check.sh` (what CI runs: format, lint, tests, 100 % coverage)
+- deploy: `git -C ~/src/mail-client pull --ff-only && bash ~/src/mail-client/scripts/deploy.sh` (installs the app and the command on this PC, then the app on the phone; fails unless both start)
+
+## Layout
+
+- `lib/core/`: models, the `MailBackend` interface, account storage, text
+  handling. No Flutter imports, so the command line can use it.
+- `lib/imap/`: Gmail (IMAP and SMTP, package `enough_mail`).
+- `lib/proton/`: Proton's own API. `srp.dart` is the login proof,
+  `proton_login.dart` the sign-in steps, `proton_crypto.dart` the PGP work
+  (in isolates), `proton_api.dart` the HTTP client that renews tokens,
+  `proton_backend.dart` the mailbox.
+- `lib/cli/` and `bin/mail.dart`: the command line.
+- `lib/app/` and `lib/main.dart`: the screens. `mailbox_model.dart` holds the
+  state, `home_page.dart` shows one or two panes.
+- `tool/mailsim/` (Go): IMAP, SMTP and Proton servers for tests and the demo.
+- `test/support/`: `sim.dart` starts mailsim, `meddler.dart` changes single
+  answers of it, `fakes.dart` has in-memory accounts for screen tests.
 
 ## Rules
 
 - Write the failing check first, then the code. Commit with a `Todo: 4bab53c5` trailer.
-- Add a `- deploy: <command>` line (installs, releases and health-checks the change) before the first ship.
+- Line coverage stays at 100 %. No ignore comments to get there.
+- Tests never talk to real mail servers. Use mailsim.
+- `MAIL_CLIENT_PROFILE=<name>` picks another set of accounts in the keyring.
+  Always set it when you run the app or the command yourself: without it you
+  are in the owner's real mail, and `send` sends at once.
+- Material widgets come from `package:material_ui`, not `flutter/material.dart`.
+- Never log or print passwords, tokens or key passphrases.
