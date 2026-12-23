@@ -1,8 +1,8 @@
 # mail-client
 
 A small mail client for Gmail and Proton Mail, on Linux and Android. All
-accounts share one inbox. You can read mail, reply and write new mail, in the
-app or from the command line.
+accounts share one inbox. You can read mail, reply, write new mail, send and
+save files, archive and delete mail, in the app or from the command line.
 
 ## What it does and does not do
 
@@ -12,7 +12,14 @@ app or from the command line.
 - HTML mail is shown as text with links. Remote images are never loaded, so
   senders cannot see that you opened a message. A link shows its real address
   before it opens.
-- Attachments are listed by name only. Open them in webmail for now.
+- Files and images go along as attachments and can be saved, but the app does
+  not show them itself.
+- Swipe a message right to archive it, left to delete it. To do this with many
+  at once, tick their boxes or "Select all" (all messages loaded so far).
+  "Undo" shows for 8 seconds.
+- Deleted mail goes to the trash of your mail provider, archived mail to "All
+  Mail" (Gmail) or "Archive" (Proton). The app shows neither; use webmail to
+  get something back later.
 - Mail is plain text when sent. There are no drafts, search or notifications.
 - Passwords and tokens are kept in the system keyring on Linux and in the
   Android keystore. Nothing is sent anywhere but to your mail provider.
@@ -87,9 +94,18 @@ mail-client read --account me@gmail.com inbox:123
 echo "See you there." | mail-client send --account me@gmail.com \
     --to ann@example.com --subject Lunch
 echo "Yes!" | mail-client send --account me@gmail.com --reply-to inbox:123
+echo "Here." | mail-client send --account me@gmail.com \
+    --to ann@example.com --subject Photos --attach a.jpg --attach b.jpg
+mail-client save --account me@gmail.com --dir ~/Downloads inbox:123
+mail-client archive --account me@gmail.com inbox:123 inbox:124
+mail-client delete --account me@gmail.com inbox:125
+mail-client restore --account me@gmail.com trash:7
 ```
 
-`send` sends at once, without asking.
+`send`, `archive` and `delete` act at once, without asking. The last two print
+the new ids of the messages; `restore` puts those back in the inbox.
+Proton ids can start with a dash. Put `--` before the id then:
+`mail-client read --account me@proton.me -- -aB3=`.
 
 ## Development
 

@@ -236,11 +236,20 @@ void main() {
     await expectLater(alice.attachment(id, 0), says('cannot be decrypted'));
   });
 
-  test('moves messages to the trash', () async {
+  test('moves messages out and back', () async {
     final id = (await keep('Drop')).id;
-    await alice.delete(id);
-    final left = await alice.list(Folder.sent);
-    expect(left.map((l) => l.id), isNot(contains(id)));
+    Future<Iterable<String>> ids(Folder folder) async =>
+        (await alice.list(folder)).map((line) => line.id);
+    for (final place in [Place.trash, Place.archive]) {
+      expect(await alice.move([id], place), [id]);
+      expect(await ids(Folder.sent), isNot(contains(id)));
+      await alice.move([id], Place.sent);
+      expect(await ids(Folder.sent), contains(id));
+    }
+    // More than Proton takes at once.
+    proton.bodies.clear();
+    await alice.move([for (var i = 0; i < 101; i++) '$i'], Place.inbox);
+    expect(proton.bodies['PUT /mail/v4/messages/label'], hasLength(2));
   });
 
   test('ties an answer to the message it answers', () async {

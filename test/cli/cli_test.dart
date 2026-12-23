@@ -315,9 +315,21 @@ void main() {
     expect(console.notes.single, contains('Cannot write ${dir.path}/none/'));
   });
 
-  test('moves a message to the trash', () async {
-    expect(await run('delete -a a@x.pl 1'), {'trashed': '1'});
-    expect(world.backends['a@x.pl']!.deleted, ['1']);
+  test('moves messages', () async {
+    final box = world.backends['a@x.pl']!
+      ..pages[Folder.inbox] = [
+        [line('a@x.pl', '1'), line('a@x.pl', '2')],
+      ];
+    expect(await run('delete -a a@x.pl 1 2'), {
+      'trash': ['1', '2'],
+    });
+    expect(box.moved[Place.trash], ['1', '2']);
+    expect(await run('restore -a a@x.pl 1 2'), {
+      'inbox': ['1', '2'],
+    });
+    expect(await run('archive -a a@x.pl 2'), {
+      'archive': ['2'],
+    });
   });
 
   test('explains misuse with exit code 64', () async {
@@ -325,7 +337,7 @@ void main() {
       ('nonsense', 'Could not find a command'),
       ('list --page x', '--page is a number'),
       ('read -a a@x.pl', 'Give one message id'),
-      ('delete -a a@x.pl', 'Give one message id'),
+      ('delete -a a@x.pl', 'Give message ids'),
       ('save -a a@x.pl', 'Give one message id'),
       ('add --kind gmail', 'Give one address'),
       ('remove', 'Give one address'),

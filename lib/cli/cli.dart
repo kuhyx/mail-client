@@ -50,7 +50,33 @@ Future<int> runCli(
     ..addCommand(_ListCommand(services, console))
     ..addCommand(_ReadCommand(services, console))
     ..addCommand(_SaveCommand(services, console))
-    ..addCommand(_DeleteCommand(services, console))
+    ..addCommand(
+      _MoveCommand(
+        services,
+        console,
+        'delete',
+        Place.trash,
+        'Move messages to the trash on the server.',
+      ),
+    )
+    ..addCommand(
+      _MoveCommand(
+        services,
+        console,
+        'archive',
+        Place.archive,
+        'Take messages out of the inbox and keep them.',
+      ),
+    )
+    ..addCommand(
+      _MoveCommand(
+        services,
+        console,
+        'restore',
+        Place.inbox,
+        'Move messages to the inbox, by the ids "delete" or "archive" gave.',
+      ),
+    )
     ..addCommand(_SendCommand(services, console));
   try {
     await runner.run(args);
@@ -316,24 +342,27 @@ class _SaveCommand extends _MailCommand {
   }
 }
 
-class _DeleteCommand extends _MailCommand {
-  new(super.services, super.console) {
+class _MoveCommand extends _MailCommand {
+  new(super.services, super.console, this.name, this.place, this.description) {
     addAccountOption();
   }
 
+  final Place place;
+
   @override
-  String get name => 'delete';
+  final String name;
   @override
-  String get description => 'Move a message to the trash on the server.';
+  final String description;
   @override
-  String get invocation => 'mail-client delete --account <address> <id>';
+  String get invocation => 'mail-client $name --account <address> <id>...';
 
   @override
   Future<void> run() async {
-    final id = single('message id from "mail-client list"');
+    if (args.rest.isEmpty) {
+      usageException('Give message ids from "mail-client list".');
+    }
     final (_, backend) = await mailbox();
-    await backend.delete(id);
-    show({'trashed': id});
+    show({place.name: await backend.move(args.rest, place)});
   }
 }
 

@@ -96,7 +96,7 @@ void main() {
     await expectLater(backend.list(Folder.inbox), says('me@gmail.test: '));
     await expectLater(backend.list(Folder.sent), says('no folder for sent'));
     await expectLater(
-      backend.delete('inbox:1'),
+      backend.move(['inbox:1'], Place.trash),
       says('no folder for deleted mail'),
     );
   });
@@ -169,10 +169,10 @@ void main() {
     }
   });
 
-  test('moves messages to the trash', () async {
+  test('moves messages out and back', () async {
     final one = ImapBackend(sim.gmail('one'));
     final two = ImapBackend(sim.gmail('two'));
-    for (final subject in ['Keep', 'Drop']) {
+    for (final subject in ['Keep', 'Drop', 'Drop']) {
       await one.send(
         Draft(
           to: const [Address('two@gmail.test')],
@@ -184,10 +184,27 @@ void main() {
     for (final (backend, folder) in [(two, Folder.inbox), (one, Folder.sent)]) {
       final before = await backend.list(folder);
       expect(before.first.subject, 'Drop');
-      await backend.delete(before.first.id);
-      final after = await backend.list(folder);
-      expect(after.map((l) => l.id), before.skip(1).map((l) => l.id));
+      for (final place in [Place.trash, Place.archive]) {
+        final ids = [
+          for (final line in await backend.list(folder))
+            if (line.subject == 'Drop') line.id,
+        ];
+        final there = await backend.move(ids, place);
+        expect(there, hasLength(2));
+        expect(there, everyElement(startsWith('${place.name}:')));
+        expect((await backend.read(there.first)).summary.subject, 'Drop');
+        final after = await backend.list(folder);
+        expect(after.map((l) => l.id), before.skip(2).map((l) => l.id));
+        final home = Place.values.byName(folder.name);
+        expect(await backend.move(there, home), hasLength(2));
+        expect(await backend.list(folder), hasLength(before.length));
+      }
     }
-    await expectLater(two.delete('42'), says('"42" is not a message id'));
+    for (final id in ['42', 'spam:42']) {
+      await expectLater(
+        two.move([id], Place.trash),
+        says('"$id" is not a message id'),
+      );
+    }
   });
 }

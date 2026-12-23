@@ -36,6 +36,7 @@ class _HomePageState extends State<HomePage> {
   late final AppLifecycleListener _lifecycle;
   late final Timer _timer;
   MailSummary? _selected;
+  final _picked = <(String, String)>{};
 
   @override
   void initState() {
@@ -56,6 +57,48 @@ class _HomePageState extends State<HomePage> {
   void _push(Widget page) =>
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
+  void _pick(MailSummary line) => setState(() {
+    if (!_picked.remove(line.key)) _picked.add(line.key);
+  });
+
+  Future<void> _move(List<MailSummary> lines, Place place) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final keys = {for (final line in lines) line.key};
+    setState(() {
+      _picked.removeAll(keys);
+      if (keys.contains(_selected?.key)) _selected = null;
+    });
+    final (:count, :problem, :undo) = await _model.move(lines, place);
+    final what = count == 1 ? 'Message' : '$count messages';
+    final where = place == Place.trash ? 'moved to the trash' : 'archived';
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text([if (count > 0) '$what $where.', ?problem].join(' ')),
+          duration: const Duration(seconds: 8),
+          persist: false,
+          action: undo == null
+              ? null
+              : SnackBarAction(
+                  label: 'Undo',
+                  onPressed: () => _undo(messenger, undo),
+                ),
+        ),
+      );
+  }
+
+  Future<void> _undo(
+    ScaffoldMessengerState messenger,
+    Future<void> Function() undo,
+  ) async {
+    try {
+      await undo();
+    } on Object catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(problemText(error))));
+    }
+  }
+
   void _add() => _push(
     AddAccountPage(
       services: widget.services,
@@ -67,17 +110,22 @@ class _HomePageState extends State<HomePage> {
   void _compose(String from, Draft start) =>
       _push(ComposePage(model: _model, from: from, start: start));
 
-  Reader _reader(MailSummary line) => Reader(
+  Reader _reader(MailSummary line, {required bool beside}) => Reader(
     key: ValueKey((line.account, line.id)),
     model: _model,
     line: line,
     openLink: widget.openLink,
     onReply: (draft) => _compose(line.account, draft),
+    onMove: (place) {
+      if (!beside) Navigator.of(context).pop();
+      unawaited(_move([line], place));
+    },
   );
 
   void _open(MailSummary line, {required bool beside}) {
     setState(() => _selected = beside ? line : null);
-    if (!beside) _push(Scaffold(appBar: AppBar(), body: _reader(line)));
+    if (beside) return;
+    _push(Scaffold(appBar: AppBar(), body: _reader(line, beside: false)));
   }
 
   @override
@@ -86,25 +134,64 @@ class _HomePageState extends State<HomePage> {
     builder: (context, _) {
       final folder = _model.folder == Folder.inbox ? 'Inbox' : 'Sent';
       final hasAccounts = _model.accounts.isNotEmpty;
-      return Scaffold(
-        appBar: AppBar(
-          title: Text(
-            _model.only == null ? folder : '$folder · ${_model.only}',
-          ),
-          actions: [
-            if (hasAccounts)
-              IconButton(
-                onPressed: _model.refresh,
-                tooltip: 'Fetch new mail',
-                icon: const Icon(Icons.refresh),
-              ),
-          ],
+      final lines = _model.messages;
+      final picked = [
+        for (final line in lines)
+          if (_picked.contains(line.key)) line,
+      ];
+      final selectAll = IconButton(
+        onPressed: () => setState(
+          () => _picked.addAll([for (final line in lines) line.key]),
         ),
+        tooltip: 'Select all',
+        icon: const Icon(Icons.select_all),
+      );
+      final page = Scaffold(
+        appBar: picked.isNotEmpty
+            ? AppBar(
+                leading: IconButton(
+                  onPressed: () => setState(_picked.clear),
+                  tooltip: 'Clear selection',
+                  icon: const Icon(Icons.close),
+                ),
+                title: Text('${picked.length} selected'),
+                actions: [
+                  selectAll,
+                  if (_model.folder == Folder.inbox)
+                    IconButton(
+                      onPressed: () => _move(picked, Place.archive),
+                      tooltip: 'Archive selected',
+                      icon: const Icon(Icons.archive_outlined),
+                    ),
+                  IconButton(
+                    onPressed: () => _move(picked, Place.trash),
+                    tooltip: 'Delete selected',
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                ],
+              )
+            : AppBar(
+                title: Text(
+                  _model.only == null ? folder : '$folder · ${_model.only}',
+                ),
+                actions: [
+                  if (lines.isNotEmpty) selectAll,
+                  if (hasAccounts)
+                    IconButton(
+                      onPressed: _model.refresh,
+                      tooltip: 'Fetch new mail',
+                      icon: const Icon(Icons.refresh),
+                    ),
+                ],
+              ),
         drawer: hasAccounts
             ? Menu(
                 model: _model,
                 onAdd: widget.services.canChangeAccounts ? _add : null,
-                onShow: () => setState(() => _selected = null),
+                onShow: () => setState(() {
+                  _selected = null;
+                  _picked.clear();
+                }),
               )
             : null,
         floatingActionButton: hasAccounts
@@ -119,6 +206,13 @@ class _HomePageState extends State<HomePage> {
             : null,
         body: hasAccounts ? _mail() : _welcome(),
       );
+      return PopScope(
+        canPop: picked.isEmpty,
+        onPopInvokedWithResult: (left, _) {
+          if (!left) setState(_picked.clear);
+        },
+        child: page,
+      );
     },
   );
 
@@ -130,6 +224,9 @@ class _HomePageState extends State<HomePage> {
         model: _model,
         selected: selected,
         onOpen: (line) => _open(line, beside: wide),
+        picked: _picked,
+        onPick: _pick,
+        onMove: (line, place) => _move([line], place),
       );
       if (!wide) return list;
       return Row(
@@ -140,7 +237,7 @@ class _HomePageState extends State<HomePage> {
           Expanded(
             child: selected == null
                 ? const Center(child: Text('Pick a message.'))
-                : _reader(selected),
+                : _reader(selected, beside: true),
           ),
         ],
       );

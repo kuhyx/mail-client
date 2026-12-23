@@ -8,6 +8,7 @@ import 'package:mail_client/core/models.dart';
 import 'package:mail_client/main.dart' as app;
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_picker.dart';
 import '../support/fakes.dart';
 
 const a = 'a@x.pl';
@@ -178,6 +179,107 @@ void main() {
     backend.messages['1'] = message;
     await tap(tester, 'Try again');
     expect(find.textContaining('bill.pdf'), findsOneWidget);
+  });
+
+  testWidgets('saves the files of a message', (tester) async {
+    await mail([a]);
+    final picker = FakePicker();
+    world.backends[a]!.files['1'] = [
+      AttachedFile('../bill.pdf', Uint8List.fromList([1, 2])),
+    ];
+    await start(tester);
+    await tap(tester, 'Subject 1');
+    await tap(tester, 'Save bill.pdf');
+    expect(find.text('Saved.'), findsOneWidget);
+    expect(picker.saved.single.name, 'bill.pdf');
+    expect(picker.saved.single.bytes, [1, 2]);
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+
+    picker.saves = false;
+    await tap(tester, 'Save bill.pdf');
+    expect(find.byType(SnackBar), findsNothing);
+    world.backends[a]!.failure = const MailException('down');
+    await tap(tester, 'Save bill.pdf');
+    expect(find.text('down'), findsOneWidget);
+    expect(picker.saved, hasLength(1));
+  });
+
+  testWidgets('deletes and archives the open message', (tester) async {
+    await mail([a]);
+    final moved = world.backends[a]!.moved;
+    await start(tester);
+    await tap(tester, 'Subject 1');
+    await tap(tester, 'Delete');
+    expect(find.byType(Reader), findsNothing);
+    expect(find.text('Subject 1'), findsNothing);
+    expect(find.text('Message moved to the trash.'), findsOneWidget);
+    await tap(tester, 'Undo');
+    expect(moved[Place.inbox], ['1']);
+    await tester.pumpWidget(const SizedBox());
+    await start(tester, width: 1200);
+    await tap(tester, 'Subject 1');
+    await tap(tester, 'Archive');
+    expect(moved[Place.archive], ['1']);
+    expect(find.text('Pick a message.'), findsOneWidget);
+  });
+
+  testWidgets('swipes left to delete and right to archive', (tester) async {
+    await mail([a]);
+    final backend = world.backends[a]!;
+    await start(tester);
+    Future<void> swipe(String id, double by) async {
+      await tester.drag(find.byKey(ValueKey((a, id))), Offset(by, 0));
+      await tester.pumpAndSettle();
+    }
+
+    backend.failure = const MailException('down');
+    await swipe('1', -300);
+    expect(find.text('Subject 1'), findsOneWidget);
+    expect(find.text('Undo'), findsNothing);
+    backend.failure = null;
+    await swipe('1', -300);
+    expect(backend.moved, {
+      Place.trash: ['1'],
+    });
+    backend.failure = const MailException('down');
+    await tap(tester, 'Undo');
+    expect(find.text('down'), findsWidgets);
+    backend.failure = null;
+    await swipe('2', 300);
+    expect(backend.moved[Place.archive], ['2']);
+    expect(find.text('Message archived.'), findsOneWidget);
+  });
+
+  testWidgets('moves all selected messages at once', (tester) async {
+    await mail([a, b]);
+    await start(tester);
+    Future<void> press(String tooltip) async {
+      await tester.tap(find.byTooltip(tooltip));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey((b, '2'))));
+    await tester.pumpAndSettle();
+    expect(find.text('2 selected'), findsOneWidget);
+    await press('Clear selection');
+    await tester.longPress(find.byKey(const ValueKey((b, '2'))));
+    await tester.pumpAndSettle();
+    await press('Archive selected');
+    expect(world.backends[b]!.moved[Place.archive], ['2']);
+    await press('Select all');
+    expect(find.text('3 selected'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Inbox'), findsOneWidget);
+    await press('Select all');
+    await press('Delete selected');
+    expect(world.backends[a]!.moved[Place.trash], ['1', '2']);
+    expect(find.text('3 messages moved to the trash.'), findsOneWidget);
+    expect(find.text('No messages.'), findsOneWidget);
   });
 
   testWidgets('shows folders, accounts, problems and older mail', (

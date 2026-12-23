@@ -65,7 +65,13 @@ void main() {
     expect((await again.read(line.id)).attachments, ['a.bin']);
     expect((await again.attachment(line.id, 0)).bytes, [0, 0, 0]);
 
-    await again.delete(line.id);
+    await again.move([line.id], Place.trash);
+    await again.move([line.id], Place.inbox);
+    expect((await again.read(line.id)).attachments, ['a.bin']);
+    await again.move([line.id], Place.trash);
+    final other = (await again.list(Folder.inbox)).first;
+    await again.move([other.id], Place.archive);
+    expect((await again.read(line.id)).attachments, isEmpty);
     final left = await open().open(home).list(Folder.inbox);
     expect(left.map((l) => l.id), isNot(contains(line.id)));
   });

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mail_client/app/mailbox_model.dart';
@@ -130,6 +131,46 @@ void main() {
     expect((await opening).summary.id, '1');
     await pumpEventQueue();
     expect(model.problems, isEmpty);
+  });
+
+  test('moves messages, fills the gap and undoes it', () async {
+    one.pages[Folder.inbox] = [page(a, 1000), page(a, 970)];
+    await model.start();
+    // A list asked for before the move does not bring the line back.
+    final gate = one.gate = Completer();
+    final late = model.refresh();
+    one.gate = null;
+    final first = line(a, '1000');
+    final moved = await model.move([first], Place.trash);
+    expect(moved.count, 1);
+    expect(ids(), isNot(contains('1000')));
+    // The rest moves up by one; none may be skipped.
+    one.pages[Folder.inbox] = [page(a, 999), page(a, 969)];
+    gate.complete();
+    await late;
+    expect(ids(), isNot(contains('1000')));
+    await pumpEventQueue();
+    expect(ids(), contains('970'));
+    await model.more();
+    expect(ids(), containsAll(['999', '970', '969', '940']));
+
+    // Also right when a list from before the undo is still on its way.
+    final gate2 = one.gate = Completer();
+    unawaited(model.refresh());
+    one.gate = null;
+    final undone = moved.undo!();
+    await pumpEventQueue();
+    gate2.complete();
+    await undone;
+    expect(ids(), contains('1000'));
+    expect(one.moved[Place.inbox], ['1000']);
+  });
+
+  test('fetches the files of a message', () async {
+    await model.start();
+    final file = AttachedFile('b.txt', Uint8List(1));
+    one.files['1'] = [AttachedFile('a.txt', Uint8List(0)), file];
+    expect(await model.attachment(line(a, '1'), 1), file);
   });
 
   test('switches folders and accounts, sends, removes and adds', () async {

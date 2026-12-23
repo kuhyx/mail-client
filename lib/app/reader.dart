@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
+import 'package:mail_client/app/file_dialogs.dart';
 import 'package:mail_client/app/mailbox_model.dart';
 import 'package:mail_client/core/body_text.dart';
 import 'package:mail_client/core/dates.dart';
+import 'package:mail_client/core/file_names.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:mail_client/core/reply.dart';
 import 'package:mail_client/core/services.dart';
@@ -20,6 +22,7 @@ class Reader extends StatefulWidget {
     required this.line,
     required this.openLink,
     required this.onReply,
+    required this.onMove,
     super.key,
   });
 
@@ -35,12 +38,16 @@ class Reader extends StatefulWidget {
   /// Starts an answer.
   final void Function(Draft draft) onReply;
 
+  /// Moves this message away.
+  final void Function(Place place) onMove;
+
   @override
   State<Reader> createState() => _ReaderState();
 }
 
 class _ReaderState extends State<Reader> {
   late Future<MailMessage> _message;
+  bool _busy = false;
 
   @override
   void initState() {
@@ -52,6 +59,20 @@ class _ReaderState extends State<Reader> {
     setState(() {
       _message = widget.model.open(widget.line);
     });
+  }
+
+  Future<void> _save(int index) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    String? news;
+    try {
+      final file = await widget.model.attachment(widget.line, index);
+      if (await saveFile(file)) news = 'Saved.';
+    } on Object catch (error) {
+      news = problemText(error);
+    }
+    if (mounted) setState(() => _busy = false);
+    if (news != null) messenger.showSnackBar(SnackBar(content: Text(news)));
   }
 
   @override
@@ -106,8 +127,12 @@ class _ReaderState extends State<Reader> {
         SelectableText('To: ${join(line.to)}'),
         if (message.cc.isNotEmpty) SelectableText('Cc: ${join(message.cc)}'),
         Text(longDate(line.date)),
-        for (final name in message.attachments)
-          Text('📎 $name (open it in webmail)'),
+        for (final (index, name) in message.attachments.indexed)
+          TextButton.icon(
+            onPressed: _busy ? null : () => _save(index),
+            icon: const Icon(Icons.attach_file),
+            label: Text('Save ${safeFileName(name)}'),
+          ),
         Wrap(
           spacing: 8,
           children: [
@@ -122,8 +147,20 @@ class _ReaderState extends State<Reader> {
                 icon: const Icon(Icons.reply_all),
                 label: const Text('Reply all'),
               ),
+            if (widget.model.folder == Folder.inbox)
+              TextButton.icon(
+                onPressed: () => widget.onMove(Place.archive),
+                icon: const Icon(Icons.archive_outlined),
+                label: const Text('Archive'),
+              ),
+            TextButton.icon(
+              onPressed: () => widget.onMove(Place.trash),
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('Delete'),
+            ),
           ],
         ),
+        if (_busy) const LinearProgressIndicator(),
       ],
     );
   }

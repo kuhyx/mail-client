@@ -10,6 +10,9 @@ class MessageList extends StatelessWidget {
     required this.model,
     required this.selected,
     required this.onOpen,
+    required this.picked,
+    required this.onPick,
+    required this.onMove,
     super.key,
   });
 
@@ -21,6 +24,15 @@ class MessageList extends StatelessWidget {
 
   /// Opens a message.
   final void Function(MailSummary line) onOpen;
+
+  /// The [MailSummary.key] of each ticked message.
+  final Set<(String, String)> picked;
+
+  /// Ticks a message, or takes the tick away.
+  final void Function(MailSummary line) onPick;
+
+  /// Moves a swiped message away.
+  final void Function(MailSummary line, Place place) onMove;
 
   @override
   Widget build(BuildContext context) {
@@ -77,10 +89,17 @@ class MessageList extends StatelessWidget {
     final who = model.folder == Folder.inbox
         ? line.from.label
         : 'To: ${line.to.map((address) => address.label).join(', ')}';
-    return ListTile(
-      key: ValueKey((line.account, line.id)),
-      selected: selected?.account == line.account && selected?.id == line.id,
-      onTap: () => onOpen(line),
+    final tile = ListTile(
+      contentPadding: const EdgeInsets.only(left: 4, right: 16),
+      horizontalTitleGap: 4,
+      leading: Checkbox(
+        value: picked.contains(line.key),
+        onChanged: (_) => onPick(line),
+        semanticLabel: 'Select ${line.subject}',
+      ),
+      selected: selected?.key == line.key,
+      onTap: () => picked.isEmpty ? onOpen(line) : onPick(line),
+      onLongPress: () => onPick(line),
       title: Row(
         spacing: 8,
         children: [
@@ -121,6 +140,37 @@ class MessageList extends StatelessWidget {
             ),
         ],
       ),
+    );
+    final colors = Theme.of(context).colorScheme;
+    return Dismissible(
+      key: ValueKey(line.key),
+      direction: model.folder == Folder.inbox
+          ? DismissDirection.horizontal
+          : DismissDirection.endToStart,
+      background: Container(
+        color: colors.primaryContainer,
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.all(20),
+        child: Icon(Icons.archive, color: colors.onPrimaryContainer),
+      ),
+      secondaryBackground: Container(
+        color: colors.errorContainer,
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.all(20),
+        child: Icon(Icons.delete, color: colors.onErrorContainer),
+      ),
+      // The model takes the line off the list. It may come back on a failure,
+      // which a dismissed widget does not allow.
+      confirmDismiss: (direction) async {
+        onMove(
+          line,
+          direction == DismissDirection.startToEnd
+              ? Place.archive
+              : Place.trash,
+        );
+        return false;
+      },
+      child: tile,
     );
   }
 

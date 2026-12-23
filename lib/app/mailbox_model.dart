@@ -13,9 +13,13 @@ class _Feed {
   List<MailSummary> lines = [];
   int pages = 0;
   bool more = true;
-  bool busy = false;
+  Future<void>? loading;
   String? problem;
 }
+
+/// What came of moving messages: how many moved, what went wrong, and how to
+/// move them back, if the service can.
+typedef Moved = ({int count, String? problem, Future<void> Function()? undo});
 
 /// The state behind the screens: accounts and their messages, merged.
 class MailboxModel extends ChangeNotifier {
@@ -27,6 +31,13 @@ class MailboxModel extends ChangeNotifier {
 
   final _feeds = <(String, Folder), _Feed>{};
   final _backends = <String, MailBackend>{};
+
+  // On their way to another place, by [MailSummary.key].
+  final _moving = <(String, String)>{};
+
+  // Moved away. A list that was on its way at that time
+  // still holds them.
+  final _gone = <(String, String)>{};
   Future<void>? _reading;
   bool _closed = false;
 
@@ -55,7 +66,7 @@ class MailboxModel extends ChangeNotifier {
   ];
 
   /// Whether messages are on their way.
-  bool get loading => _shown.any((entry) => entry.$2.busy);
+  bool get loading => _shown.any((entry) => entry.$2.loading != null);
 
   /// Failures by account.
   Map<String, String> get problems => {
@@ -79,7 +90,9 @@ class MailboxModel extends ChangeNotifier {
     return [
       for (final (_, feed) in _shown)
         for (final line in feed.lines)
-          if (limit == null || !line.date.isBefore(limit)) line,
+          if (!_moving.contains(line.key) &&
+              (limit == null || !line.date.isBefore(limit)))
+            line,
     ]..sort((a, b) => b.date.compareTo(a.date));
   }
 
@@ -121,7 +134,8 @@ class MailboxModel extends ChangeNotifier {
             if (!ids.contains(line.id) && line.date.isBefore(fresh.last.date))
               line,
       ]);
-    if (feed.pages == 0) feed.pages = 1;
+    // Not simply 1: a message may have been deleted meanwhile.
+    if (feed.pages == 0) feed.pages = feed.lines.length ~/ pageSize;
   });
 
   /// Fetches the next older page of what is on screen.
@@ -143,7 +157,7 @@ class MailboxModel extends ChangeNotifier {
   Future<void> _load(Future<void> Function(String, _Feed) fetch) async {
     final waiting = [
       for (final (email, feed) in _shown)
-        if (!feed.busy) _loadOne(email, feed..busy = true, fetch),
+        if (feed.loading == null) feed.loading = _loadOne(email, feed, fetch),
     ];
     _changed();
     await Future.wait(waiting);
@@ -160,12 +174,15 @@ class MailboxModel extends ChangeNotifier {
     } on Object catch (error) {
       feed.problem = problemText(error);
     }
-    feed.busy = false;
+    feed.loading = null;
+    // Lists from now on are right, also about a message that was restored.
+    if (_feeds.values.every((feed) => feed.loading == null)) _gone.clear();
     _changed();
   }
 
-  List<MailSummary> _sorted(List<MailSummary> lines) =>
-      lines..sort((a, b) => b.date.compareTo(a.date));
+  List<MailSummary> _sorted(List<MailSummary> lines) => lines
+    ..removeWhere((line) => _gone.contains(line.key))
+    ..sort((a, b) => b.date.compareTo(a.date));
 
   // Kept open: a Proton mailbox remembers its unlocked keys.
   MailBackend _backend(String email) => _backends[email] ??= services.open(
@@ -203,6 +220,76 @@ class MailboxModel extends ChangeNotifier {
     }
     _changed();
   }
+
+  /// Moves [lines] out of the folder on screen to [place].
+  ///
+  /// They leave the list at once, and come back when it fails.
+  Future<Moved> move(List<MailSummary> lines, Place place) async {
+    final origin = Place.values.byName(folder.name);
+    final keys = {for (final line in lines) line.key};
+    _moving.addAll(keys);
+    _changed();
+    final there = <String, List<String>>{};
+    final problems = <String>[];
+    var count = 0;
+    Future<void> moveOf(String email) async {
+      final ids = [
+        for (final line in lines)
+          if (line.account == email) line.id,
+      ];
+      try {
+        final moved = await _backend(email).move(ids, place);
+        if (moved.isNotEmpty) there[email] = moved;
+        count += ids.length;
+        _gone.addAll([for (final id in ids) (email, id)]);
+      } on Object catch (error) {
+        problems.add(problemText(error));
+      }
+    }
+
+    await Future.wait({for (final line in lines) line.account}.map(moveOf));
+    for (final feed in _feeds.values) {
+      final before = feed.lines.length;
+      feed.lines = _sorted([...feed.lines]);
+      if (feed.lines.length == before) continue;
+      // The rest moves up, so the last page has to be asked for again.
+      feed.pages = feed.lines.length ~/ pageSize;
+    }
+    _moving.removeAll(keys);
+    _changed();
+    unawaited(_refetch());
+    return (
+      count: count,
+      problem: problems.isEmpty ? null : problems.join(' '),
+      undo: there.isEmpty ? null : () => _moveBack(there, origin, keys),
+    );
+  }
+
+  Future<void> _moveBack(
+    Map<String, List<String>> there,
+    Place origin,
+    Set<(String, String)> keys,
+  ) async {
+    try {
+      await Future.wait([
+        for (final MapEntry(key: email, value: ids) in there.entries)
+          _backend(email).move(ids, origin),
+      ]);
+    } finally {
+      _gone.removeAll(keys);
+      await _refetch();
+    }
+  }
+
+  // Lists on their way are out of date, and refresh() would settle for them.
+  Future<void> _refetch() async {
+    await Future.wait([for (final (_, feed) in _shown) ?feed.loading]);
+    await refresh();
+  }
+
+  /// Fetches one file of the message [line]; [index] counts its names.
+  Future<AttachedFile> attachment(MailSummary line, int index) =>
+      _backend(line.account).attachment(line.id, index);
 
   /// Sends [draft] from the account [email].
   Future<void> send(String email, Draft draft) => _backend(email).send(draft);

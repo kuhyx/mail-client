@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:mail_client/app/file_dialogs.dart';
 import 'package:mail_client/app/mailbox_model.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:mail_client/core/services.dart';
@@ -33,6 +34,8 @@ class _ComposePageState extends State<ComposePage> {
   late final TextEditingController _cc = _field(widget.start.cc.join(', '));
   late final TextEditingController _subject = _field(widget.start.subject);
   late final TextEditingController _body = _field(widget.start.body);
+  late final List<AttachedFile> _files = [...widget.start.attachments];
+  bool _attaching = false;
   bool _sending = false;
   bool _changed = false;
   String? _problem;
@@ -54,7 +57,8 @@ class _ComposePageState extends State<ComposePage> {
   }
 
   Future<void> _send() async {
-    if (_sending) return;
+    // A file still being read would be left behind.
+    if (_sending || _attaching) return;
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     setState(() {
@@ -72,6 +76,7 @@ class _ComposePageState extends State<ComposePage> {
           subject: _subject.text.trim(),
           body: _body.text,
           replyTo: widget.start.replyTo,
+          attachments: _files,
         ),
       );
       navigator.pop();
@@ -83,6 +88,24 @@ class _ComposePageState extends State<ComposePage> {
         _problem = problemText(error);
       });
     }
+  }
+
+  Future<void> _attach() async {
+    setState(() => _attaching = true);
+    var files = const <AttachedFile>[];
+    String? problem;
+    try {
+      files = await pickFiles();
+    } on Object catch (error) {
+      problem = problemText(error);
+    }
+    if (!mounted) return;
+    setState(() {
+      _attaching = false;
+      _problem = problem;
+      _files.addAll(files);
+      _changed = _changed || files.isNotEmpty;
+    });
   }
 
   Future<void> _confirmLeave() async {
@@ -131,10 +154,15 @@ class _ComposePageState extends State<ComposePage> {
         appBar: AppBar(
           title: const Text('New message'),
           actions: [
+            IconButton(
+              onPressed: _sending || _attaching ? null : _attach,
+              tooltip: 'Attach files',
+              icon: const Icon(Icons.attach_file),
+            ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: FilledButton.icon(
-                onPressed: _sending ? null : _send,
+                onPressed: _sending || _attaching ? null : _send,
                 icon: const Icon(Icons.send),
                 label: Text(_sending ? 'Sending…' : 'Send'),
               ),
@@ -168,6 +196,19 @@ class _ComposePageState extends State<ComposePage> {
             _line('To', _to),
             _line('Cc', _cc),
             _line('Subject', _subject),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final file in _files)
+                  InputChip(
+                    label: Text(file.name),
+                    onDeleted: _sending
+                        ? null
+                        : () => setState(() => _files.remove(file)),
+                    deleteButtonTooltipMessage: 'Remove ${file.name}',
+                  ),
+              ],
+            ),
             const SizedBox(height: 12),
             TextField(
               key: const ValueKey('body'),

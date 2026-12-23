@@ -8,6 +8,7 @@ import 'package:mail_client/main.dart';
 import 'package:mail_client/proton/proton_login.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_picker.dart';
 import '../support/fakes.dart';
 
 const a = 'a@x.pl';
@@ -63,6 +64,72 @@ void main() {
       expect(draft.subject, 'Hello');
       expect(draft.recipients, ['z@x.pl', 'c@x.pl']);
       expect(world.backends[a]!.sent, isEmpty);
+    });
+
+    testWidgets('attaches files', (tester) async {
+      final picker = FakePicker();
+      AttachedFile file(String name) => AttachedFile(name, Uint8List(3));
+      await start(tester, [a]);
+      await tap(tester, 'Write');
+      final attach = find.byTooltip('Attach files');
+      Future<void> pick() async {
+        await tester.tap(attach);
+        await tester.pumpAndSettle();
+      }
+
+      await pick();
+      picker.failure = Exception('no dialog');
+      await pick();
+      expect(find.textContaining('no dialog'), findsOneWidget);
+      picker
+        ..failure = null
+        ..picks = [file('a.png'), file('b.pdf')];
+      await pick();
+      expect(find.textContaining('no dialog'), findsNothing);
+      await tester.tap(find.byTooltip('Remove a.png'));
+      await tester.pumpAndSettle();
+      expect(find.text('a.png'), findsNothing);
+
+      // Sending waits until the file is there.
+      await tester.enterText(field('To'), 'z@x.pl');
+      picker
+        ..picks = [file('slow.zip')]
+        ..gate = Completer();
+      await tester.tap(attach);
+      await tester.pump();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+      await tap(tester, 'Send');
+      expect(world.backends[a]!.sent, isEmpty);
+      picker.gate!.complete();
+      await tester.pumpAndSettle();
+      await tap(tester, 'Send');
+      final sent = world.backends[a]!.sent.single;
+      expect(sent.attachments.map((f) => f.name), ['b.pdf', 'slow.zip']);
+    });
+
+    testWidgets('asks before throwing attached files away', (tester) async {
+      final picker = FakePicker()..picks = [AttachedFile('a', Uint8List(1))];
+      await start(tester, [a]);
+      await tap(tester, 'Write');
+      await tester.tap(find.byTooltip('Attach files'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tap(tester, 'Throw away');
+      expect(find.text('Write'), findsOneWidget);
+
+      // Closing the page while the dialog is open is fine too.
+      await tap(tester, 'Write');
+      picker.gate = Completer();
+      await tester.tap(find.byTooltip('Attach files'));
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      picker.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('keeps the text when sending fails', (tester) async {

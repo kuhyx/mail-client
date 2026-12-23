@@ -18,24 +18,28 @@ one JSON command line over the same core. `README.md` says what it can do.
 
 - `lib/core/`: models, the `MailBackend` interface, account storage, text
   handling. No Flutter imports, so the command line can use it.
-- `lib/imap/`: Gmail (IMAP and SMTP, package `enough_mail`).
+- `lib/imap/`: Gmail (IMAP and SMTP, package `enough_mail`). `attachments.dart`
+  finds and adds the files of a message, also for Proton.
 - `lib/proton/`: Proton's own API. `srp.dart` is the login proof,
   `proton_login.dart` the sign-in steps, `proton_crypto.dart` the PGP work
   (in isolates), `proton_api.dart` the HTTP client that renews tokens,
   `proton_backend.dart` the mailbox.
-- `lib/cli/` and `bin/mail.dart`: the command line. `setup --phone` pipes
+- `lib/cli/` and `bin/mail.dart`: the command line. `setup_command.dart` and
+  `files.dart` (`--attach`, `save`) are parts of it. `setup --phone` pipes
   accounts through adb (`phone.dart`) into `HandoverProvider.kt`; the app takes
   them on start and resume (`lib/core/handover.dart`). The phone gets a Proton
   session of its own, because Proton's refresh tokens work once.
 - `scripts/mail_setup.py`: `setup` with less typing, then one real test mail per
   account (tests: `test/scripts/`).
 - `lib/app/` and `lib/main.dart`: the screens. `mailbox_model.dart` holds the
-  state, `home_page.dart` shows one or two panes.
+  state, `home_page.dart` shows one or two panes, `file_dialogs.dart` picks and
+  saves files.
 - `lib/main_site.dart` and `lib/site/`: the browser version, a made-up mailbox
   without any server (`scripts/build_site_app.sh`, `repo-contract.toml`).
 - `tool/mailsim/` (Go): IMAP, SMTP and Proton servers for tests and the demo.
 - `test/support/`: `sim.dart` starts mailsim, `meddler.dart` changes single
-  answers of it, `fakes.dart` has in-memory accounts for screen tests.
+  answers of it, `fakes.dart` has in-memory accounts for screen tests,
+  `fake_picker.dart` stands in for the file dialogs.
 
 ## Rules
 
@@ -44,6 +48,6 @@ one JSON command line over the same core. `README.md` says what it can do.
 - Tests never talk to real mail servers. Use mailsim.
 - `MAIL_CLIENT_PROFILE=<name>` picks another set of accounts in the keyring.
   Always set it when you run the app or the command yourself: without it you
-  are in the owner's real mail, and `send` sends at once.
+  are in the owner's real mail, and `send`, `archive` and `delete` act at once.
 - Material widgets come from `package:material_ui`, not `flutter/material.dart`.
 - Never log or print passwords, tokens or key passphrases.

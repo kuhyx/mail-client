@@ -16,6 +16,8 @@ dependencies:
   dart_pg: 2.1.0
   # IMAP, SMTP and MIME.
   enough_mail: 3.0.2
+  # The system's dialogs to attach and save files.
+  file_picker: 13.6.3
   flutter:
     sdk: flutter
   # Android keystore. Linux uses secret-tool (libsecret) so the CLI shares it.
@@ -27,9 +29,11 @@ dependencies:
   url_launcher: 6.3.3
 
 dev_dependencies:
+  file_picker_platform_interface: 4.5.0
   flutter_launcher_icons: 0.14.4
   flutter_test:
     sdk: flutter
+  plugin_platform_interface: 2.1.8
   very_good_analysis: 11.1.0
 
 flutter:

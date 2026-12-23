@@ -53,8 +53,9 @@ class FakeBackend implements MailBackend {
   /// The attached files by message id.
   final files = <String, List<AttachedFile>>{};
 
-  /// What was moved to the trash.
-  final deleted = <String>[];
+  /// What was moved, by its new place.
+  final moved = <Place, List<String>>{};
+  final _away = <String, MailSummary>{};
 
   /// Thrown by every call while set.
   Object? failure;
@@ -73,8 +74,10 @@ class FakeBackend implements MailBackend {
 
   @override
   Future<List<MailSummary>> list(Folder folder, {int page = 0}) async {
+    // As of now: an answer on its way does not know what happens meanwhile.
+    final lines = [...?pages[folder]?.elementAtOrNull(page)];
     await _wait();
-    return [...?pages[folder]?.elementAtOrNull(page)];
+    return lines;
   }
 
   @override
@@ -90,9 +93,21 @@ class FakeBackend implements MailBackend {
   }
 
   @override
-  Future<void> delete(String id) async {
+  Future<List<String>> move(List<String> ids, Place place) async {
     await _wait();
-    deleted.add(id);
+    (moved[place] ??= []).addAll(ids);
+    for (final page in pages.values.expand((pages) => pages)) {
+      page.removeWhere((line) {
+        final goes = ids.contains(line.id);
+        if (goes) _away[line.id] = line;
+        return goes;
+      });
+    }
+    final folder = Folder.values.asNameMap()[place.name];
+    if (folder != null) {
+      pages[folder]!.first.insertAll(0, ids.map((id) => _away.remove(id)!));
+    }
+    return ids;
   }
 
   @override

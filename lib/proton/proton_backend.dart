@@ -149,14 +149,23 @@ class ProtonBackend implements MailBackend {
   }
 
   @override
-  Future<void> delete(String id) => _api.call(
-    'PUT',
-    '/mail/v4/messages/label',
-    body: {
-      'LabelID': '3',
-      'IDs': [id],
-    },
-  );
+  Future<List<String>> move(List<String> ids, Place place) async {
+    final label = switch (place) {
+      Place.inbox => '0',
+      Place.trash => '3',
+      Place.archive => '6',
+      Place.sent => '7',
+    };
+    // Proton takes 150 at a time.
+    for (var at = 0; at < ids.length; at += 100) {
+      await _api.call(
+        'PUT',
+        '/mail/v4/messages/label',
+        body: {'LabelID': label, 'IDs': ids.skip(at).take(100).toList()},
+      );
+    }
+    return ids;
+  }
 
   @override
   Future<void> markRead(String id) => _api.call(

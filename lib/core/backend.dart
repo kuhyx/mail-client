@@ -17,8 +17,10 @@ abstract interface class MailBackend {
   /// Marks the message as read on the server.
   Future<void> markRead(String id);
 
-  /// Moves the message to the trash, where the service keeps it for a while.
-  Future<void> delete(String id);
+  /// Moves messages to [place] and returns their ids there, to move them back.
+  ///
+  /// Empty when the service does not tell the ids.
+  Future<List<String>> move(List<String> ids, Place place);
 
   /// Fetches one file of the message; [index] counts its attachment names.
   Future<AttachedFile> attachment(String id, int index);

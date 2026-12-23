@@ -12,6 +12,21 @@ enum Folder {
   sent,
 }
 
+/// Where a message can be moved.
+enum Place {
+  /// Received mail.
+  inbox,
+
+  /// Mail sent from the account.
+  sent,
+
+  /// Kept, but out of the inbox.
+  archive,
+
+  /// Kept for a while, then deleted by the service.
+  trash,
+}
+
 /// Which service an account lives on.
 enum AccountKind {
   /// IMAP and SMTP with an app password.
@@ -117,6 +132,9 @@ class MailSummary {
 
   /// Whether it is still marked unread.
   final bool unread;
+
+  /// What tells it from all other messages of all accounts.
+  (String, String) get key => (account, id);
 
   /// The same line, marked as read.
   MailSummary asRead() => MailSummary(

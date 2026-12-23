@@ -198,11 +198,17 @@ class _SampleBackend implements MailBackend {
       _files(await _find(id))[index];
 
   @override
-  Future<void> delete(String id) async {
-    (await _find(id))
-      ..['folder'] = 'trash'
-      ..remove('files');
+  Future<List<String>> move(List<String> ids, Place place) async {
+    for (final mail in await _mailbox.mails) {
+      if (ids.contains(mail['id'])) {
+        mail['folder'] = place.name;
+      } else if (mail['folder'] == Place.trash.name) {
+        // The browser gives little room, and nothing brings these back.
+        mail.remove('files');
+      }
+    }
     await _mailbox.save();
+    return ids;
   }
 
   @override

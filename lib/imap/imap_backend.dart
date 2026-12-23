@@ -68,37 +68,40 @@ class ImapBackend implements MailBackend {
     }
   }
 
-  Future<em.Mailbox> _open(em.ImapClient client, Folder folder) async {
-    if (folder == Folder.inbox) return await client.selectInbox();
-    return await client.selectMailbox(
-      await _find(client, (box) => box.isSent, 'sent'),
-    );
+  Future<em.Mailbox> _open(em.ImapClient client, Place place) async {
+    if (place == Place.inbox) return await client.selectInbox();
+    return await client.selectMailbox(await _find(client, place));
   }
 
   // The name of a folder depends on the language, its flag does not.
-  Future<em.Mailbox> _find(
-    em.ImapClient client,
-    bool Function(em.Mailbox box) fits,
-    String kind,
-  ) async {
+  Future<em.Mailbox> _find(em.ImapClient client, Place place) async {
+    final (flag, kind) = switch (place) {
+      Place.inbox => (em.MailboxFlag.inbox, 'new'),
+      Place.sent => (em.MailboxFlag.sent, 'sent'),
+      // Gmail's archive is "All Mail", which holds the inbox too.
+      Place.archive => (em.MailboxFlag.all, 'archived'),
+      Place.trash => (em.MailboxFlag.trash, 'deleted'),
+    };
     final boxes = await client.listMailboxes(recursive: true);
-    return boxes.where(fits).firstOrNull ??
+    return boxes.where((box) => box.hasFlag(flag)).firstOrNull ??
         (throw MailException(
           '${account.email}: there is no folder for $kind mail.',
         ));
   }
 
-  (Folder, int) _parse(String id) {
-    final match = RegExp(r'^(inbox|sent):(\d+)$').firstMatch(id);
-    if (match == null) throw MailException('"$id" is not a message id.');
-    return (Folder.values.byName(match[1]!), int.parse(match[2]!));
+  (Place, int) _parse(String id) {
+    final match = RegExp(r'^([a-z]+):(\d+)$').firstMatch(id);
+    final place = Place.values.asNameMap()[match?[1]];
+    if (place == null) throw MailException('"$id" is not a message id.');
+    return (place, int.parse(match![2]!));
   }
 
   @override
   Future<List<MailSummary>> list(Folder folder, {int page = 0}) => _imap((
     client,
   ) async {
-    final box = await _open(client, folder);
+    final place = Place.values.byName(folder.name);
+    final box = await _open(client, place);
     final end = box.messagesExists - page * pageSize;
     if (end < 1) return [];
     final start = end > pageSize ? end - pageSize + 1 : 1;
@@ -107,15 +110,15 @@ class ImapBackend implements MailBackend {
       '(UID FLAGS ENVELOPE)',
     );
     return [
-      for (final message in result.messages.reversed) _summary(folder, message),
+      for (final message in result.messages.reversed) _summary(place, message),
     ];
   });
 
-  MailSummary _summary(Folder folder, em.MimeMessage message) {
+  MailSummary _summary(Place place, em.MimeMessage message) {
     final from = _addresses(message.from);
     return MailSummary(
       account: account.email,
-      id: '${folder.name}:${message.uid}',
+      id: '${place.name}:${message.uid}',
       from: from.isEmpty ? const Address('', 'Unknown sender') : from.first,
       to: _addresses(message.to),
       subject: message.decodeSubject() ?? '',
@@ -148,8 +151,8 @@ class ImapBackend implements MailBackend {
   });
 
   Future<em.MimeMessage> _fetch(em.ImapClient client, String id) async {
-    final (folder, uid) = _parse(id);
-    await _open(client, folder);
+    final (place, uid) = _parse(id);
+    await _open(client, place);
     final result = await client.uidFetchMessage(uid, '(UID FLAGS BODY.PEEK[])');
     return result.messages.firstOrNull ??
         (throw MailException('${account.email}: this message is gone.'));
@@ -162,20 +165,32 @@ class ImapBackend implements MailBackend {
   );
 
   @override
-  Future<void> delete(String id) => _imap((client) async {
-    final (folder, uid) = _parse(id);
-    final trash = await _find(client, (box) => box.isTrash, 'deleted');
-    await _open(client, folder);
-    await client.uidMove(
-      em.MessageSequence.fromId(uid, isUid: true),
-      targetMailbox: trash,
-    );
+  Future<List<String>> move(List<String> ids, Place place) => _imap((
+    client,
+  ) async {
+    final uids = <Place, List<int>>{};
+    for (final (from, uid) in ids.map(_parse)) {
+      (uids[from] ??= []).add(uid);
+    }
+    final target = await _find(client, place);
+    final moved = <String>[];
+    for (final MapEntry(key: from, value: list) in uids.entries) {
+      await _open(client, from);
+      final these = em.MessageSequence.fromIds(list, isUid: true);
+      // Nothing leaves "All Mail" but for the trash.
+      final result = from == Place.archive && place != Place.trash
+          ? await client.uidCopy(these, targetMailbox: target)
+          : await client.uidMove(these, targetMailbox: target);
+      final there = result.responseCodeCopyUid?.targetSequence.toList();
+      moved.addAll([for (final uid in there ?? <int>[]) '${place.name}:$uid']);
+    }
+    return moved;
   });
 
   @override
   Future<void> markRead(String id) => _imap((client) async {
-    final (folder, uid) = _parse(id);
-    await _open(client, folder);
+    final (place, uid) = _parse(id);
+    await _open(client, place);
     await client.uidMarkSeen(em.MessageSequence.fromId(uid, isUid: true));
   });
 

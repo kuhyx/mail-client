@@ -45,6 +45,7 @@ func main() {
 		must(user.Create("INBOX", nil))
 		must(user.Create("Sent", nil))
 		must(user.Create("Trash", nil))
+		must(user.Create("All Mail", nil))
 		mem.AddUser(user)
 		users[name] = user
 	}
@@ -118,6 +119,7 @@ func (gmailSession) List(w *imapserver.ListWriter, _ string, _ []string, _ *imap
 	}
 	for name, attr := range map[string]imap.MailboxAttr{
 		"Sent": imap.MailboxAttrSent, "Trash": imap.MailboxAttrTrash,
+		"All Mail": imap.MailboxAttrAll,
 	} {
 		if err := w.WriteList(&imap.ListData{
 			Mailbox: name, Delim: '/', Attrs: []imap.MailboxAttr{attr},
