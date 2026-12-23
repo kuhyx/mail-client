@@ -43,9 +43,7 @@ func main() {
 	for _, name := range imapUsers {
 		user := imapmemserver.NewUser(name, password)
 		must(user.Create("INBOX", nil))
-		must(user.Create("Sent", &imap.CreateOptions{
-			SpecialUse: []imap.MailboxAttr{imap.MailboxAttrSent},
-		}))
+		must(user.Create("Sent", nil))
 		mem.AddUser(user)
 		users[name] = user
 	}
@@ -53,7 +51,7 @@ func main() {
 	imapLn := listen()
 	imapSrv := imapserver.New(&imapserver.Options{
 		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
-			return mem.NewSession(), nil, nil
+			return gmailSession{mem.NewSession()}, nil, nil
 		},
 		Caps:         imap.CapSet{imap.CapIMAP4rev1: {}},
 		InsecureAuth: true,
@@ -103,6 +101,19 @@ func must(err error) {
 	}
 }
 
+// gmailSession flags the Sent folder in every LIST answer, as Gmail does. The
+// in-memory server cannot: its Create drops the special use.
+type gmailSession struct{ imapserver.Session }
+
+func (gmailSession) List(w *imapserver.ListWriter, _ string, _ []string, _ *imap.ListOptions) error {
+	if err := w.WriteList(&imap.ListData{Mailbox: "INBOX", Delim: '/'}); err != nil {
+		return err
+	}
+	return w.WriteList(&imap.ListData{
+		Mailbox: "Sent", Delim: '/', Attrs: []imap.MailboxAttr{imap.MailboxAttrSent},
+	})
+}
+
 // session is one SMTP connection.
 type session struct {
 	users map[string]*imapmemserver.User
@@ -137,6 +148,11 @@ func (s *session) Rcpt(to string, _ *smtp.RcptOptions) error {
 func (s *session) Data(r io.Reader) error {
 	raw, err := io.ReadAll(r)
 	if err != nil {
+		return err
+	}
+	// Gmail keeps a copy of everything sent through it.
+	if _, err := s.users[s.login].Append("Sent", literal{bytes.NewReader(raw)},
+		&imap.AppendOptions{Time: time.Now(), Flags: []imap.Flag{imap.FlagSeen}}); err != nil {
 		return err
 	}
 	for _, to := range s.to {
