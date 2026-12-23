@@ -31,9 +31,10 @@ List<TextPart> bodyParts(MailMessage message) {
 /// The body of [message] as one text; links follow their label in brackets.
 String bodyText(MailMessage message) => [
   for (final part in bodyParts(message))
-    part.link == null || part.text == '${part.link}'
-        ? part.text
-        : '${part.text} <${part.link}>',
+    if (part.link == null || part.text == '${part.link}')
+      part.text
+    else
+      '${part.text} <${part.link}>',
 ].join();
 
 final _url = RegExp(r'https?://[^\s<>"]+');

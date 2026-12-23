@@ -1,16 +1,31 @@
+import 'package:mail_client/app/device_store.dart';
+import 'package:mail_client/app/home_page.dart';
+import 'package:mail_client/core/accounts.dart';
+import 'package:mail_client/core/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-void main() {
-  runApp(const MainApp());
-}
+void main() => runApp(MailApp(services: Services(Accounts(deviceStore()))));
 
-class MainApp extends StatelessWidget {
-  const new({super.key});
+/// The whole app.
+class MailApp extends StatelessWidget {
+  /// Works on the accounts of [services].
+  const new({required this.services, super.key});
+
+  /// Accounts and ways to open them.
+  final Services services;
 
   @override
-  Widget build(BuildContext context) {
-    return const MaterialApp(
-      home: Scaffold(body: Center(child: Text('Hello World!'))),
-    );
-  }
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Mail',
+    theme: ThemeData(colorSchemeSeed: Colors.indigo),
+    darkTheme: ThemeData(
+      colorSchemeSeed: Colors.indigo,
+      brightness: Brightness.dark,
+    ),
+    home: HomePage(
+      services: services,
+      openLink: (link) => launchUrl(link, mode: LaunchMode.externalApplication),
+    ),
+  );
 }
