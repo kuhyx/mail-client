@@ -27,7 +27,7 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!-- Accounts from "mail-client setup --phone". Only adb holds DUMP. -->
+        <!-- Takes accounts from the PC. Of all callers only adb holds DUMP. -->
         <provider
             android:name=".HandoverProvider"
             android:authorities="${applicationId}.handover"

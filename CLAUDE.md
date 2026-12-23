@@ -23,7 +23,10 @@ one JSON command line over the same core. `README.md` says what it can do.
   `proton_login.dart` the sign-in steps, `proton_crypto.dart` the PGP work
   (in isolates), `proton_api.dart` the HTTP client that renews tokens,
   `proton_backend.dart` the mailbox.
-- `lib/cli/` and `bin/mail.dart`: the command line.
+- `lib/cli/` and `bin/mail.dart`: the command line. `setup --phone` pipes
+  accounts through adb (`phone.dart`) into `HandoverProvider.kt`; the app takes
+  them on start and resume (`lib/core/handover.dart`). The phone gets a Proton
+  session of its own, because Proton's refresh tokens work once.
 - `lib/app/` and `lib/main.dart`: the screens. `mailbox_model.dart` holds the
   state, `home_page.dart` shows one or two panes.
 - `lib/main_site.dart` and `lib/site/`: the browser version, a made-up mailbox

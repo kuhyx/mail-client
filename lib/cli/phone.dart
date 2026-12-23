@@ -36,9 +36,13 @@ GiveToPhone giveOverAdb({
   Future<void> content(List<String> command, [String input = '']) async {
     final (code, said) = await shell(['content', ...command], input);
     // Android reports failures here in words only, and success not at all.
-    if (code != 0 || said.isNotEmpty) {
-      throw MailException('The phone does not take accounts: $said');
+    if (code == 0 && said.isEmpty) return;
+    if (said.contains('Could not find provider')) {
+      throw const MailException('Install or update Mail on the phone first.');
     }
+    // The rest is a stack trace.
+    final reason = said.split('\n').take(2).join(' ');
+    throw MailException('The phone does not take accounts: $reason');
   }
 
   final uri = 'content://$package.handover/accounts';

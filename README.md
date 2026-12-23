@@ -48,6 +48,19 @@ Press "Add account" and pick the kind.
   from your authenticator app when you have one. Security keys are not
   supported.
 
+To set up several accounts at once, on the PC and on the phone, connect the
+phone by USB with USB debugging on, install the app there, and run:
+
+```bash
+mail-client setup --phone me@gmail.com me@proton.me
+```
+
+It opens the pages it needs in your browser, asks for each password, and asks
+again after a typo. Leave out `--phone` to set up only the PC. This is also the
+way to add a Proton account to a phone without a browser, because Proton may
+want you to solve a puzzle on a web page. The accounts reach the phone through
+`adb`, and other apps cannot send any or read them.
+
 ## Command line
 
 The command prints JSON, so scripts and language models can use it. Errors go
@@ -55,7 +68,7 @@ to stderr, and the exit code is 0 only when it worked. It shares its accounts
 with the Linux app.
 
 ```bash
-mail-client add --kind gmail me@gmail.com     # asks for the password
+mail-client setup me@gmail.com me@proton.me   # asks for the passwords
 mail-client list --unread
 mail-client read --account me@gmail.com inbox:123
 echo "See you there." | mail-client send --account me@gmail.com \

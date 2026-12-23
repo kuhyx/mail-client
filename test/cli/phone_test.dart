@@ -61,10 +61,23 @@ esac''')(accounts);
       phone('echo "adb: no devices" >&2; exit 1')(const []),
       failsWith('adb: no devices'),
     );
-    // Android reports this one with exit code 0.
+    // Android prints a stack trace for these, with exit code 0.
+    const trace =
+        'cat >/dev/null; echo "Error while accessing provider:x"; '
+        r'echo "java.lang.X: $why"; echo "  at com.android.X"';
     await expectLater(
-      phone('cat >/dev/null; echo "Could not find provider"')(const []),
-      failsWith('Could not find provider'),
+      phone('why="Could not find provider: x"; $trace')(const []),
+      failsWith('Install or update Mail on the phone'),
+    );
+    await expectLater(
+      phone('why="Disk full"; $trace')(const []),
+      throwsA(
+        isA<MailException>().having(
+          (e) => e.message,
+          'text',
+          allOf(contains('Disk full'), isNot(contains('  at'))),
+        ),
+      ),
     );
     await expectLater(
       giveOverAdb(executable: '/nowhere/adb')(const []),
