@@ -101,6 +101,22 @@ void main() {
     expect(find.text('cy@x.pl'), findsNothing);
   });
 
+  // With Android's bold text setting every line is bold.
+  testWidgets('marks unread messages with a dot too', (tester) async {
+    await mail([a]);
+    await start(tester);
+    Finder dot(String id) => find.descendant(
+      of: find.byKey(ValueKey((a, id))),
+      matching: find.byIcon(Icons.circle),
+    );
+    expect(dot('1'), findsOneWidget);
+    expect(dot('2'), findsNothing);
+    await tap(tester, 'Subject 1');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(dot('1'), findsNothing);
+  });
+
   testWidgets('shows where a link leads before opening it', (tester) async {
     await mail([a]);
     await start(tester);

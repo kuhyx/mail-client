@@ -91,6 +91,18 @@ class MessageList extends StatelessWidget {
             shortDate(line.date, DateTime.now()),
             style: Theme.of(context).textTheme.bodySmall,
           ),
+          // Bold alone does not show when the whole phone is set to bold.
+          SizedBox(
+            width: 10,
+            child: line.unread
+                ? Icon(
+                    Icons.circle,
+                    size: 10,
+                    color: Theme.of(context).colorScheme.primary,
+                    semanticLabel: 'Unread',
+                  )
+                : null,
+          ),
         ],
       ),
       subtitle: Column(
