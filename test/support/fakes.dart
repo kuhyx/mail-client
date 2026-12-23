@@ -15,6 +15,9 @@ Future<T> inPlace<T>(T Function() work) async => work();
 Account account(String email, [AccountKind kind = AccountKind.gmail]) =>
     Account(kind: kind, email: email, secrets: const {'password': 'p'});
 
+// One clock for all lines, so equal minutes are equal dates.
+final DateTime _start = DateTime.now().subtract(const Duration(days: 4));
+
 /// A list line; [minute] orders it, later is newer.
 MailSummary line(
   String account,
@@ -22,14 +25,14 @@ MailSummary line(
   int minute = 0,
   bool unread = false,
   String subject = '',
-  List<Address> to = const [Address('me@x.pl')],
+  List<Address>? to,
 }) => MailSummary(
   account: account,
   id: id,
   from: const Address('ann@x.pl', 'Ann'),
-  to: to,
+  to: to ?? [Address(account)],
   subject: subject.isEmpty ? 'Subject $id' : subject,
-  date: DateTime.now().add(Duration(minutes: minute - 5000)),
+  date: _start.add(Duration(minutes: minute)),
   unread: unread,
 );
 

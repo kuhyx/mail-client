@@ -53,20 +53,16 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
-  Future<void> _add() async {
-    final account = await Navigator.of(context).push(
-      MaterialPageRoute<Account>(
-        builder: (_) => AddAccountPage(
-          services: widget.services,
-          openLink: widget.openLink,
-        ),
-      ),
-    );
-    if (account != null) await _model.added(account);
-  }
-
   void _push(Widget page) =>
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+
+  void _add() => _push(
+    AddAccountPage(
+      services: widget.services,
+      openLink: widget.openLink,
+      onAdded: _model.added,
+    ),
+  );
 
   void _compose(String from, Draft start) =>
       _push(ComposePage(model: _model, from: from, start: start));

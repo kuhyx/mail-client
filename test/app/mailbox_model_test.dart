@@ -1,0 +1,154 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mail_client/app/mailbox_model.dart';
+import 'package:mail_client/core/backend.dart';
+import 'package:mail_client/core/models.dart';
+
+import '../support/fakes.dart';
+
+const a = 'a@x.pl';
+const b = 'b@x.pl';
+
+void main() {
+  late FakeWorld world;
+  late MailboxModel model;
+  late FakeBackend one;
+  late FakeBackend two;
+
+  setUp(() async {
+    world = await FakeWorld.of([a, b]);
+    model = MailboxModel(world.services);
+    one = world.backends[a]!;
+    two = world.backends[b]!;
+  });
+
+  List<String> ids() => [for (final line in model.messages) line.id];
+
+  // A full page whose newest message is at minute [newest].
+  List<MailSummary> page(String account, int newest) => [
+    for (var i = 0; i < pageSize; i++)
+      line(account, '${newest - i}', minute: newest - i),
+  ];
+
+  test('merges accounts and stops where one has more to load', () async {
+    one.pages[Folder.inbox] = [page(a, 1000), page(a, 970)];
+    two.pages[Folder.inbox] = [
+      [line(b, 'new', minute: 999), line(b, 'old')],
+    ];
+    await model.start();
+    expect(ids().take(3), unorderedEquals(['1000', '999', 'new']));
+    expect(ids(), isNot(contains('old')));
+    expect(model.hasMore, isTrue);
+    await model.more();
+    await model.more();
+    expect(model.hasMore, isFalse);
+    expect(ids(), hasLength(62));
+    expect(ids().last, 'old');
+    await model.more();
+    expect(ids(), hasLength(62));
+  });
+
+  test('keeps older pages on refresh and drops what is gone', () async {
+    one.pages[Folder.inbox] = [page(a, 1000), page(a, 970)];
+    await model.start();
+    // Two new messages push known ones onto the next page.
+    one.pages[Folder.inbox] = [page(a, 1002), page(a, 972)];
+    await model.more();
+    expect(ids().toSet(), hasLength(ids().length));
+    expect(ids().last, '943');
+    await model.refresh();
+    expect(ids(), hasLength(60));
+    expect(ids().first, '1002');
+    one.pages[Folder.inbox] = [
+      [line(a, 'last')],
+    ];
+    await model.refresh();
+    expect(ids(), ['last']);
+    expect(model.hasMore, isFalse);
+  });
+
+  test('shows failures per account and recovers', () async {
+    one.failure = const MailException('down');
+    two
+      ..pages[Folder.inbox] = [
+        [line(b, '1')],
+      ]
+      ..failure = StateError('odd');
+    await model.start();
+    expect(model.problems[a], 'down');
+    expect(model.problems[b], contains('unexpected'));
+    two.failure = null;
+    await model.refresh();
+    expect(model.problems.keys, [a]);
+    expect(ids(), ['1']);
+  });
+
+  test('loads each account once at a time', () async {
+    await model.start();
+    one.gate = Completer();
+    final first = model.refresh();
+    expect(model.loading, isTrue);
+    await model.refresh();
+    expect(model.loading, isTrue);
+    one.gate!.complete();
+    await first;
+    expect(model.loading, isFalse);
+  });
+
+  test('marks opened messages as read', () async {
+    final unread = line(a, '1', unread: true);
+    one.pages[Folder.inbox] = [
+      [unread, line(a, '2')],
+    ];
+    one.messages['1'] = MailMessage(summary: unread);
+    await model.start();
+    one.gate = Completer()..complete();
+    await model.open(unread);
+    await pumpEventQueue();
+    expect(one.marked, ['1']);
+    expect(model.messages.any((line) => line.unread), isFalse);
+
+    // A failure to mark is no reason to hide the message.
+    one.pages[Folder.inbox] = [
+      [unread],
+    ];
+    await model.refresh();
+    final opening = model.open(unread).then((message) {
+      one.failure = const MailException('down');
+      return message;
+    });
+    expect((await opening).summary.id, '1');
+    await pumpEventQueue();
+    expect(model.problems, isEmpty);
+  });
+
+  test('switches folders and accounts, sends, removes and adds', () async {
+    one.pages[Folder.sent] = [
+      [line(a, 's')],
+    ];
+    await model.start();
+    await model.show(Folder.sent, only: a);
+    expect(ids(), ['s']);
+    const draft = Draft(to: [Address(b)], subject: 'x', body: 'y');
+    await model.send(a, draft);
+    expect(one.sent, [draft]);
+
+    await model.remove(a);
+    expect(model.only, isNull);
+    expect(model.accounts.single.email, b);
+    expect(await world.accounts.load(), hasLength(1));
+    await model.added(account(a));
+    expect(model.accounts, hasLength(2));
+  });
+
+  test('reports an unreadable store and survives being closed', () async {
+    world.store.value = 'broken';
+    await model.start();
+    expect(model.ready, isTrue);
+    expect(model.storeProblem, contains('unexpected'));
+    final late = model.start();
+    model.dispose();
+    await late;
+  });
+}

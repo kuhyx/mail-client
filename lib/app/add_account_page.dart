@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:mail_client/app/reader.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:mail_client/core/services.dart';
@@ -7,16 +9,24 @@ import 'package:material_ui/material_ui.dart';
 /// Where Google hands out app passwords.
 final Uri appPasswordsPage = Uri.https('myaccount.google.com', '/apppasswords');
 
-/// Asks for an address and a password; pops with the stored [Account].
+/// Asks for an address and a password.
 class AddAccountPage extends StatefulWidget {
   /// Checks and stores the account through [services].
-  const new({required this.services, required this.openLink, super.key});
+  const new({
+    required this.services,
+    required this.openLink,
+    required this.onAdded,
+    super.key,
+  });
 
   /// Signs in and stores.
   final Services services;
 
   /// Opens help pages and Proton's puzzle.
   final OpenLink openLink;
+
+  /// Gets the stored account, even when the page was left in the meantime.
+  final Future<void> Function(Account account) onAdded;
 
   @override
   State<AddAccountPage> createState() => _AddAccountPageState();
@@ -39,6 +49,7 @@ class _AddAccountPageState extends State<AddAccountPage> {
   Future<void> _add() async {
     if (_busy) return;
     final navigator = Navigator.of(context);
+    final onAdded = widget.onAdded;
     setState(() {
       _busy = true;
       _problem = null;
@@ -50,7 +61,8 @@ class _AddAccountPageState extends State<AddAccountPage> {
         password: _password.text,
         ask: _ask,
       );
-      if (mounted) navigator.pop(account);
+      unawaited(onAdded(account));
+      if (mounted) navigator.pop();
     } on Object catch (error) {
       if (!mounted) return;
       setState(() {
