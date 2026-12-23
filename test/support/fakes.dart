@@ -118,11 +118,19 @@ class FakeWorld {
     _,
   ) async => account(email, AccountKind.proton);
 
+  /// Accounts that wait to be taken over.
+  List<Account> handed = [];
+
   /// What the app gets.
   late final Services services = Services(
     accounts,
     open: (account) => backends[account.email] ??= FakeBackend(),
     signIn: ({required email, required password, required ask}) =>
         onSignIn(email, password, ask),
+    handover: () async {
+      final taken = handed;
+      handed = [];
+      return taken;
+    },
   );
 }

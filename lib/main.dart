@@ -5,7 +5,11 @@ import 'package:mail_client/core/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-void main() => runApp(MailApp(services: Services(Accounts(deviceStore()))));
+void main() => runApp(
+  MailApp(
+    services: Services(Accounts(deviceStore()), handover: deviceHandover()),
+  ),
+);
 
 /// The whole app.
 class MailApp extends StatelessWidget {

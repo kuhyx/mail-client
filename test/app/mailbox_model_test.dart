@@ -151,6 +151,34 @@ void main() {
     expect(model.accounts, hasLength(2));
   });
 
+  test('takes over accounts from the PC, also while it runs', () async {
+    world.handed = [account('c@x.pl')];
+    await Future.wait([model.start(), model.start()]);
+    expect(model.accounts.map((a) => a.email), [a, b, 'c@x.pl']);
+
+    // A new session for a known account replaces the mailbox opened before.
+    world.handed = [
+      account(a).withSecrets({'password': 'new'}),
+    ];
+    world.backends[a] = FakeBackend()
+      ..pages[Folder.inbox] = [
+        [line(a, 'fresh')],
+      ];
+    await model.start();
+    expect(ids(), ['fresh']);
+    expect(model.accounts.first.secrets['password'], 'new');
+    expect(await world.accounts.load(), hasLength(3));
+  });
+
+  test('notices what the command line removed', () async {
+    await model.start();
+    await model.show(Folder.inbox, only: a);
+    await world.accounts.remove(a);
+    await model.start();
+    expect(model.only, isNull);
+    expect(model.accounts.single.email, b);
+  });
+
   test('reports an unreadable store and survives being closed', () async {
     world.store.value = 'broken';
     await model.start();

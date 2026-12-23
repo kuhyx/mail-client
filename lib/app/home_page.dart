@@ -41,7 +41,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     unawaited(_model.start());
-    _lifecycle = AppLifecycleListener(onResume: _model.refresh);
+    _lifecycle = AppLifecycleListener(onResume: _model.start);
     _timer = Timer.periodic(refreshEvery, (_) => _model.refresh());
   }
 

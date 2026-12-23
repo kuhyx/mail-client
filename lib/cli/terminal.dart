@@ -5,8 +5,11 @@ import 'package:mail_client/cli/cli.dart';
 
 /// The real terminal, or the pipes in its place.
 class Terminal implements CliConsole {
-  /// Usually the global `stdin`, `stdout` and `stderr`.
-  new(this._input, this._output, this._errors);
+  /// Usually the global `stdin`, `stdout` and `stderr`; [browser] opens pages.
+  new(this._input, this._output, this._errors, {this.browser = 'xdg-open'});
+
+  /// The program that opens web pages.
+  final String browser;
 
   final Stdin _input;
   final StringSink _output;
@@ -30,6 +33,16 @@ class Terminal implements CliConsole {
         _input.echoMode = true;
         _errors.writeln();
       }
+    }
+  }
+
+  @override
+  Future<void> browse(Uri page) async {
+    try {
+      // Detached: browsers print a lot, and may run on after the command.
+      await Process.start(browser, ['$page'], mode: ProcessStartMode.detached);
+    } on ProcessException {
+      return; // The question names the page too.
     }
   }
 

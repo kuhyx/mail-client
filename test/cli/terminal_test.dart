@@ -65,4 +65,26 @@ void main() {
     expect('$out', '{}\n');
     expect('$err', 'Password: \nCode: Password: hint\n');
   });
+
+  test('opens pages in the browser when there is one', () async {
+    final folder = Directory.systemTemp.createTempSync('mail_client');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final seen = File('${folder.path}/seen');
+    final browser = File('${folder.path}/browser')
+      ..writeAsStringSync('#!/bin/sh\necho "\$1" > "${seen.path}"\n');
+    Process.runSync('chmod', ['+x', browser.path]);
+    Terminal terminal(String browser) => Terminal(
+      _Stdin('', hasTerminal: false),
+      StringBuffer(),
+      StringBuffer(),
+      browser: browser,
+    );
+    final page = Uri.parse('https://x.pl/?a=1&b=2');
+    await terminal('/nowhere/browser').browse(page);
+    await terminal(browser.path).browse(page);
+    while (!seen.existsSync() || seen.lengthSync() == 0) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(seen.readAsStringSync().trim(), '$page');
+  });
 }

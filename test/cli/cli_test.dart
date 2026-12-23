@@ -15,6 +15,7 @@ class _Console implements CliConsole {
   final results = <String>[];
   final notes = <String>[];
   final questions = <String>[];
+  final pages = <Uri>[];
 
   @override
   void result(String text) => results.add(text);
@@ -27,6 +28,9 @@ class _Console implements CliConsole {
   }
 
   @override
+  Future<void> browse(Uri page) async => pages.add(page);
+
+  @override
   Future<String> readAll() async => body;
 }
 
@@ -34,8 +38,12 @@ void main() {
   late FakeWorld world;
   late _Console console;
   late int code;
+  late List<List<Account>> phone;
 
-  setUp(() async => world = await FakeWorld.of(['a@x.pl', 'b@x.pl']));
+  setUp(() async {
+    world = await FakeWorld.of(['a@x.pl', 'b@x.pl']);
+    phone = [];
+  });
 
   Future<dynamic> run(
     String args, {
@@ -43,7 +51,12 @@ void main() {
     String body = '',
   }) async {
     console = _Console([...answers], body);
-    code = await runCli(args.split(' '), world.services, console);
+    code = await runCli(
+      args.split(' '),
+      world.services,
+      console,
+      giveToPhone: (accounts) async => phone.add(accounts),
+    );
     return console.results.isEmpty ? null : jsonDecode(console.results.single);
   }
 
@@ -89,6 +102,71 @@ void main() {
     expect(got, ['pass word', '123456', 'box', '']);
     expect(console.questions[2], endsWith('(hidden)'));
     expect(console.questions[3], contains('https://puzzle.pl'));
+    expect(console.pages, [Uri.parse('https://puzzle.pl')]);
+  });
+
+  test('sets several accounts up on the PC', () async {
+    final json = await run(
+      'setup Me@gmail.com me@proton.me',
+      answers: ['ab cd', 'secret'],
+    );
+    expect(json, {
+      'ready': ['me@gmail.com', 'me@proton.me'],
+      'phone': false,
+    });
+    expect(
+      '${console.pages.single}',
+      'https://myaccount.google.com/apppasswords?authuser=me%40gmail.com',
+    );
+    expect(console.questions, [
+      allOf(contains('me@gmail.com'), endsWith('(hidden)')),
+      allOf(contains('me@proton.me'), endsWith('(hidden)')),
+    ]);
+    expect(await world.accounts.load(), hasLength(4));
+    expect(phone, isEmpty);
+
+    // What works already is not asked again.
+    expect(await run('setup me@gmail.com me@proton.me'), json);
+    expect(console.questions, isEmpty);
+  });
+
+  test('gives the phone its own Proton session', () async {
+    var sessions = 0;
+    world.onSignIn = (email, password, _) async => account(
+      email,
+      AccountKind.proton,
+    ).withSecrets({'uid': '$password ${++sessions}'});
+    const command = 'setup --phone me@gmail.com me@pm.me';
+    final json = await run(command, answers: ['ab cd', 'secret']);
+    expect((json as Map)['phone'], isTrue);
+    final here = await world.accounts.find('me@pm.me');
+    expect(here.secrets, {'uid': 'secret 1'});
+    expect(phone.first, isEmpty, reason: 'checked before the first question');
+    expect(phone.last.map((a) => a.email), ['me@gmail.com', 'me@pm.me']);
+    expect(phone.last.first.secrets, {'password': 'abcd'});
+    expect(phone.last.last.secrets, {'uid': 'secret 2'});
+
+    // The PC keeps its session when only the phone needs a new one.
+    await run(command, answers: ['secret']);
+    expect(await world.accounts.find('me@pm.me'), isNot(same(here)));
+    expect((await world.accounts.find('me@pm.me')).secrets, here.secrets);
+    expect(phone.last.last.secrets, {'uid': 'secret 3'});
+  });
+
+  test('asks again after a typo and stops at an empty answer', () async {
+    world.onSignIn = (email, password, _) async => password == 'right'
+        ? account(email, AccountKind.proton)
+        : throw const MailException('Wrong password.');
+    await run('setup me@proton.me', answers: ['wrong', 'right']);
+    expect(code, 0);
+    expect(console.notes, ['Wrong password.']);
+
+    world.backends['me@proton.me'] = FakeBackend()
+      ..failure = const MailException('expired');
+    await run('setup me@proton.me', answers: [null]);
+    expect(code, 1);
+    expect(console.notes.first, contains('expired'));
+    expect(console.notes.last, contains('Stopped'));
   });
 
   test('removes an account', () async {
@@ -168,6 +246,8 @@ void main() {
       ('read -a a@x.pl', 'Give one message id'),
       ('add --kind gmail', 'Give one address'),
       ('remove', 'Give one address'),
+      ('setup', 'Give the addresses'),
+      ('setup me@gmail.com me@x.pl', 'add --kind'),
       ('send -a a@x.pl -s Hi', '--to'),
       ('send -a a@x.pl --to z@x.pl', '--subject'),
       ('send -a a@x.pl --to z@x.pl -s Hi', 'Pipe the text in'),

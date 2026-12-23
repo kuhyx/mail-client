@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:mail_client/core/models.dart';
+import 'package:mail_client/core/piped.dart';
 
 /// Keeps one secret text in the system's keyring.
 abstract interface class SecretStore {
@@ -35,25 +36,14 @@ class SecretToolStore implements SecretStore {
   List<String> get _attributes => ['application', 'mail-client', 'key', entry];
 
   Future<(int, String, String)> _run(List<String> args, [String? input]) async {
-    final Process process;
     try {
-      process = await Process.start(executable, args);
+      return await runPiped(executable, args, input ?? '');
     } on ProcessException {
       throw const MailException(
         'secret-tool is missing. Install libsecret (Arch) or libsecret-tools '
         '(Debian).',
       );
     }
-    // A program that exits early closes its input; the exit code says why.
-    process.stdin.done.ignore();
-    process.stdin.write(input ?? '');
-    final closed = process.stdin.close()..ignore();
-    final output = await Future.wait([
-      process.stdout.transform(utf8.decoder).join(),
-      process.stderr.transform(utf8.decoder).join(),
-    ]);
-    await closed.catchError((_) {});
-    return (await process.exitCode, output[0], output[1]);
   }
 
   @override

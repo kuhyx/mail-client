@@ -27,6 +27,7 @@ class MailboxModel extends ChangeNotifier {
 
   final _feeds = <(String, Folder), _Feed>{};
   final _backends = <String, MailBackend>{};
+  Future<void>? _reading;
   bool _closed = false;
 
   /// The configured accounts.
@@ -83,16 +84,27 @@ class MailboxModel extends ChangeNotifier {
   }
 
   /// Reads the accounts and the newest messages.
+  ///
+  /// Also for coming back to the screen: accounts may have arrived from the
+  /// PC, or changed on the command line.
   Future<void> start() async {
+    await (_reading ??= _readAccounts().whenComplete(() => _reading = null));
+    await refresh();
+  }
+
+  Future<void> _readAccounts() async {
     try {
+      for (final account in await services.takeHandover()) {
+        _forget(account.email);
+      }
       accounts = await services.accounts.load();
+      if (accounts.every((account) => account.email != only)) only = null;
       storeProblem = null;
     } on Object catch (error) {
       storeProblem = problemText(error);
     }
     ready = true;
     _changed();
-    await refresh();
   }
 
   /// Fetches the newest messages of what is on screen.

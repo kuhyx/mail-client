@@ -1,5 +1,6 @@
 import 'package:mail_client/core/accounts.dart';
 import 'package:mail_client/core/backend.dart';
+import 'package:mail_client/core/handover.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:mail_client/imap/imap_backend.dart';
 import 'package:mail_client/proton/proton_backend.dart';
@@ -23,6 +24,7 @@ class Services {
     OpenBackend? open,
     this.signIn = protonLogin,
     this.canChangeAccounts = true,
+    this.handover,
   }) : open = open ?? ((account) => openBackend(account, accounts));
 
   /// The configured accounts.
@@ -36,6 +38,18 @@ class Services {
 
   /// Whether accounts can be added and removed.
   final bool canChangeAccounts;
+
+  /// Where accounts from the user's PC arrive, if anywhere.
+  final TakeHandover? handover;
+
+  /// Stores the accounts that arrived from the PC and returns them.
+  Future<List<Account>> takeHandover() async {
+    final arrived = await handover?.call() ?? const <Account>[];
+    for (final account in arrived) {
+      await accounts.save(account);
+    }
+    return arrived;
+  }
 
   /// Checks a new account and stores it.
   ///
