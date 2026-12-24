@@ -9,11 +9,15 @@ save files, archive and delete mail, in the app or from the command line.
 - Gmail works over IMAP and SMTP with an app password.
 - Proton Mail works directly, without Proton Bridge: the app signs in to
   Proton's servers and decrypts your mail on your device.
-- HTML mail is shown as text with links. Remote images are never loaded, so
-  senders cannot see that you opened a message. A link shows its real address
-  before it opens.
-- Files and images go along as attachments and can be saved, but the app does
-  not show them itself.
+- HTML mail is shown as text with links and pictures. A link shows its real
+  address before it opens.
+- Pictures that lie on a web server are loaded when you open the message, so the
+  sender can find out that you opened it. Pictures of 1 or 2 pixels, which
+  only serve that purpose, are not shown; they are not loaded either when the
+  mail states their size.
+- Photos, PDF and text files are shown below the message; tap one to see all of
+  it and zoom in. Files above 10 MB on Proton wait until you press "Open". Any
+  file can be saved.
 - Swipe a message right to archive it, left to delete it. To do this with many
   at once, tick their boxes or "Select all" (all messages loaded so far).
   "Undo" shows for 8 seconds.
@@ -22,7 +26,8 @@ save files, archive and delete mail, in the app or from the command line.
   get something back later.
 - Mail is plain text when sent. There are no drafts, search or notifications.
 - Passwords and tokens are kept in the system keyring on Linux and in the
-  Android keystore. Nothing is sent anywhere but to your mail provider.
+  Android keystore. The app talks only to your mail provider and to the web
+  servers that hold the pictures of a message.
 
 This is not an official Proton or Google app. Proton has no public API for
 mail clients, so a change on their side can break the Proton part.
@@ -36,7 +41,8 @@ Linux or Android app.
 ## Install
 
 You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50.3, and
-on Linux `secret-tool` (package `libsecret` or `libsecret-tools`).
+on Linux `secret-tool` (package `libsecret` or `libsecret-tools`). The first
+Linux build downloads PDFium, which draws PDF files.
 
 ```bash
 flutter build linux --release   # build/linux/x64/release/bundle/mail_client

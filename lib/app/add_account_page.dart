@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:mail_client/app/reader.dart';
+import 'package:mail_client/app/message_body.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:mail_client/core/services.dart';
 import 'package:mail_client/proton/proton_login.dart';

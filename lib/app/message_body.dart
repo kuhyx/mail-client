@@ -1,0 +1,193 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:flutter/gestures.dart';
+import 'package:mail_client/app/message_files.dart';
+import 'package:mail_client/core/body_text.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Opens a page outside the app; false when nothing can.
+typedef OpenLink = Future<bool> Function(Uri link);
+
+/// The text of a message, with its pictures, and links that show where they
+/// lead.
+class MessageBody extends StatefulWidget {
+  /// Shows the body of the message in [files].
+  const new({
+    required this.files,
+    required this.openLink,
+    required this.onOpenFile,
+    super.key,
+  });
+
+  /// The message.
+  final MessageFiles files;
+
+  /// Opens links.
+  final OpenLink openLink;
+
+  /// Shows one file of the message by itself.
+  final void Function(int index) onOpenFile;
+
+  @override
+  State<MessageBody> createState() => _MessageBodyState();
+}
+
+class _MessageBodyState extends State<MessageBody> {
+  late final List<InlineSpan Function(TextStyle link)> _spans;
+  final _recognizers = <TapGestureRecognizer>[];
+
+  @override
+  void initState() {
+    super.initState();
+    _spans = [
+      for (final part in widget.files.parts)
+        if (part.picture case final picture?)
+          _picture(part, picture)
+        else
+          _text(part),
+    ];
+  }
+
+  InlineSpan Function(TextStyle) _text(TextPart part) {
+    final link = part.link;
+    if (link == null) return (_) => TextSpan(text: part.text);
+    final recognizer = TapGestureRecognizer()
+      ..onTap = () => unawaited(_open(link));
+    _recognizers.add(recognizer);
+    return (style) =>
+        TextSpan(text: part.text, recognizer: recognizer, style: style);
+  }
+
+  InlineSpan Function(TextStyle) _picture(TextPart part, Picture picture) {
+    final link = part.link;
+    final index = widget.files.indexOf(picture);
+    final bytes = widget.files.pictureBytes(picture);
+    final onTap = link != null
+        ? () => unawaited(_open(link))
+        : index != null
+        ? () => widget.onOpenFile(index)
+        : null;
+    return (style) => WidgetSpan(
+      alignment: PlaceholderAlignment.middle,
+      child: GestureDetector(
+        onTap: onTap,
+        child: MailPicture(
+          picture: picture,
+          bytes: bytes,
+          standIn: Text(part.text, style: link == null ? null : style),
+          label: part.text,
+        ),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    for (final recognizer in _recognizers) {
+      recognizer.dispose();
+    }
+    super.dispose();
+  }
+
+  // The label of a link can lie, so the real address is shown first.
+  Future<void> _open(Uri link) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Open this link?'),
+        content: SelectableText('$link'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Open'),
+          ),
+        ],
+      ),
+    );
+    if (go != true || await widget.openLink(link)) return;
+    messenger.showSnackBar(
+      const SnackBar(content: Text('No app on this device opens this link.')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_spans.isEmpty) return const Text('(empty message)');
+    final link = TextStyle(
+      color: Theme.of(context).colorScheme.primary,
+      decoration: TextDecoration.underline,
+    );
+    return SelectableText.rich(
+      TextSpan(children: [for (final span in _spans) span(link)]),
+    );
+  }
+}
+
+/// A picture inside the text, never wider than the text.
+class MailPicture extends StatelessWidget {
+  /// Shows [bytes] the way [picture] asks for.
+  const new({
+    required this.picture,
+    required this.bytes,
+    required this.standIn,
+    required this.label,
+    super.key,
+  });
+
+  /// The wanted size and background.
+  final Picture picture;
+
+  /// The content on its way; null when there is nothing to see in it.
+  final Future<Uint8List?> bytes;
+
+  /// Shown until the picture is there, and when it cannot be shown.
+  final Widget standIn;
+
+  /// What the picture says, for those who cannot see it.
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: bytes,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done ||
+          snapshot.hasError) {
+        return standIn;
+      }
+      final bytes = snapshot.data;
+      if (bytes == null) return const SizedBox.shrink();
+      final Picture(:width, :height) = picture;
+      final fixed = width != null && height != null;
+      final image = Image.memory(
+        bytes,
+        // A photo takes 50 MB and more in its full size.
+        cacheWidth: screenPixels(context),
+        width: fixed ? null : width,
+        height: fixed ? null : height,
+        fit: fixed ? BoxFit.fill : BoxFit.contain,
+        semanticLabel: label,
+        errorBuilder: (_, _, _) => standIn,
+      );
+      return ColoredBox(
+        color: Color(picture.background),
+        child: fixed
+            ? SizedBox(
+                width: width,
+                child: AspectRatio(aspectRatio: width / height, child: image),
+              )
+            : image,
+      );
+    },
+  );
+}
+
+/// How many pixels fit across the window.
+int screenPixels(BuildContext context) =>
+    (MediaQuery.sizeOf(context).width * MediaQuery.devicePixelRatioOf(context))
+        .ceil();

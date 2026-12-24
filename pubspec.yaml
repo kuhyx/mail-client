@@ -28,6 +28,8 @@ dependencies:
   material_ui: 1.14.0
   # The AES block cipher for attached files; dart_pg uses it too.
   pointycastle: 4.0.0
+  # Draws the pages of PDF files.
+  printing: 6.0.0
   url_launcher: 6.3.3
 
 dev_dependencies:

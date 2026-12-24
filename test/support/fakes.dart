@@ -53,6 +53,9 @@ class FakeBackend implements MailBackend {
   /// The attached files by message id.
   final files = <String, List<AttachedFile>>{};
 
+  /// The indexes of the files that were asked for, in order.
+  final fetched = <int>[];
+
   /// What was moved, by its new place.
   final moved = <Place, List<String>>{};
   final _away = <String, MailSummary>{};
@@ -112,8 +115,10 @@ class FakeBackend implements MailBackend {
 
   @override
   Future<AttachedFile> attachment(String id, int index) async {
+    fetched.add(index);
     await _wait();
-    return files[id]![index];
+    final file = files[id]?.elementAtOrNull(index);
+    return file ?? (throw const MailException('This is gone.'));
   }
 
   @override

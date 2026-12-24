@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:enough_mail/enough_mail.dart' show MediaType;
 import 'package:mail_client/core/accounts.dart';
 import 'package:mail_client/core/backend.dart';
 import 'package:mail_client/core/models.dart';
@@ -189,7 +190,13 @@ class _SampleBackend implements MailBackend {
       summary: _summary(mail),
       cc: _addresses(mail['cc']),
       text: mail['text'] as String,
-      attachments: [for (final file in _files(mail)) file.name],
+      attachments: [
+        for (final file in _files(mail))
+          Attachment(
+            file.name,
+            type: MediaType.guessFromFileName(file.name).text,
+          ),
+      ],
     );
   }
 

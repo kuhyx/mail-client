@@ -134,9 +134,15 @@ void main() {
     final message = await two.read(line.id);
     expect(message.text.trim(), 'plain');
     expect(message.html.trim(), '<b>bold</b>');
-    expect(message.attachments, ['bill.pdf', 'unnamed file']);
+    expect(message.attachments.map((f) => f.name), [
+      'bill.pdf',
+      'unnamed file',
+    ]);
     expect((await two.attachment(line.id, 1)).name, 'unnamed file');
     await expectLater(two.attachment(line.id, 2), says('no such attachment'));
+    // Also without reading the message first.
+    final fresh = await ImapBackend(sim.gmail('two')).attachment(line.id, 0);
+    expect(fresh.name, 'bill.pdf');
   });
 
   test('sends files that arrive unchanged', () async {
@@ -161,7 +167,9 @@ void main() {
     final line = (await two.list(Folder.inbox)).first;
     final message = await two.read(line.id);
     expect(message.text.trim(), 'Look, żółw!');
-    expect(message.attachments, [for (final file in files) file.name]);
+    expect(message.attachments.map((f) => f.name), files.map((f) => f.name));
+    // Read once, the files come without the server.
+    await two.move([line.id], Place.trash);
     for (final (index, file) in files.indexed) {
       final got = await two.attachment(line.id, index);
       expect(got.name, file.name);

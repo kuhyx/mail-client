@@ -188,14 +188,32 @@ class MailMessage {
   /// The HTML body, or empty.
   final String html;
 
-  /// Names of the attached files.
-  final List<String> attachments;
+  /// The files that came along, also pictures inside the HTML body.
+  final List<Attachment> attachments;
 
   /// The Message-ID header with its angle brackets, or empty.
   final String messageId;
 
   /// The References header, or empty.
   final String references;
+}
+
+/// What is known about a file of a message before it is fetched.
+class Attachment {
+  /// [contentId] has no angle brackets.
+  const new(this.name, {this.type = '', this.contentId = '', this.size = 0});
+
+  /// The name the sender gave it. Never use it as a path unchecked.
+  final String name;
+
+  /// The media type the sender claims, such as `image/png`, or empty.
+  final String type;
+
+  /// What `cid:` addresses in the HTML body call it, or empty.
+  final String contentId;
+
+  /// How many bytes are still to be fetched; 0 when it is here already.
+  final int size;
 }
 
 /// A file that travels with a message.

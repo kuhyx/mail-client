@@ -34,13 +34,17 @@ one JSON command line over the same core. `README.md` says what it can do.
   account (tests: `test/scripts/`).
 - `lib/app/` and `lib/main.dart`: the screens. `mailbox_model.dart` holds the
   state, `home_page.dart` shows one or two panes, `file_dialogs.dart` picks and
-  saves files.
+  saves files. `reader.dart` shows a message: `message_files.dart` fetches its
+  files and pictures once each, `message_body.dart` is the text with pictures in
+  it (laid out by `lib/core/body_text.dart`), `file_view.dart` shows a photo, PDF
+  or text file (which one: `lib/core/file_kind.dart`).
 - `lib/main_site.dart` and `lib/site/`: the browser version, a made-up mailbox
   without any server (`scripts/build_site_app.sh`, `repo-contract.toml`).
 - `tool/mailsim/` (Go): IMAP, SMTP and Proton servers for tests and the demo.
 - `test/support/`: `sim.dart` starts mailsim, `meddler.dart` changes single
   answers of it, `fakes.dart` has in-memory accounts for screen tests,
-  `fake_picker.dart` stands in for the file dialogs.
+  `fake_picker.dart` stands in for the file dialogs, `fake_pdf.dart` for the
+  system's PDF drawing.
 
 ## Rules
 

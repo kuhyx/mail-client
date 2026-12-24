@@ -224,7 +224,7 @@ void main() {
       summary: line('a@x.pl', '1'),
       cc: const [Address('c@x.pl', 'Cy')],
       html: '<a href="https://a.pl">go</a>',
-      attachments: const ['bill.pdf'],
+      attachments: const [Attachment('bill.pdf')],
     );
     final json = await run('read -a a@x.pl 1') as Map;
     expect(json['text'], 'go <https://a.pl>');
@@ -291,7 +291,7 @@ void main() {
     final backend = world.backends['a@x.pl']!;
     backend.messages['1'] = MailMessage(
       summary: line('a@x.pl', '1'),
-      attachments: names,
+      attachments: [for (final name in names) Attachment(name)],
     );
     backend.files['1'] = [
       for (final name in names) AttachedFile(name, utf8.encode(name)),

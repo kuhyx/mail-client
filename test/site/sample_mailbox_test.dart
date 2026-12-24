@@ -62,12 +62,12 @@ void main() {
 
     final again = open().open(home);
     final line = (await again.list(Folder.inbox)).first;
-    expect((await again.read(line.id)).attachments, ['a.bin']);
+    expect((await again.read(line.id)).attachments.single.name, 'a.bin');
     expect((await again.attachment(line.id, 0)).bytes, [0, 0, 0]);
 
     await again.move([line.id], Place.trash);
     await again.move([line.id], Place.inbox);
-    expect((await again.read(line.id)).attachments, ['a.bin']);
+    expect((await again.read(line.id)).attachments.single.name, 'a.bin');
     await again.move([line.id], Place.trash);
     final other = (await again.list(Folder.inbox)).first;
     await again.move([other.id], Place.archive);

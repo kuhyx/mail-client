@@ -21,6 +21,10 @@ class ImapBackend implements MailBackend {
   /// How long one call may take; ten times as long when files are involved.
   final Duration patience;
 
+  // The message read last. Its files are asked for next, one by one, and each
+  // would otherwise fetch the whole message again.
+  (String, em.MimeMessage)? _last;
+
   bool get _secure => account.secrets['plain'] != 'yes';
 
   (String, int) _server(String key, String fallback) {
@@ -138,13 +142,14 @@ class ImapBackend implements MailBackend {
   @override
   Future<MailMessage> read(String id) => _imap(files: true, (client) async {
     final message = await _fetch(client, id);
+    _last = (id, message);
     return MailMessage(
       summary: _summary(_parse(id).$1, message),
       cc: _addresses(message.cc),
       replyTo: _addresses(message.replyTo),
       text: message.decodeTextPlainPart() ?? '',
       html: message.decodeTextHtmlPart() ?? '',
-      attachments: attachmentNames(message),
+      attachments: attachmentsOf(message),
       messageId: message.getHeaderValue('message-id') ?? '',
       references: message.getHeaderValue('references') ?? '',
     );
@@ -159,10 +164,15 @@ class ImapBackend implements MailBackend {
   }
 
   @override
-  Future<AttachedFile> attachment(String id, int index) => _imap(
-    files: true,
-    (client) async => attachmentAt(await _fetch(client, id), index),
-  );
+  Future<AttachedFile> attachment(String id, int index) async {
+    if (_last case (final last, final message) when last == id) {
+      return attachmentAt(message, index);
+    }
+    return await _imap(
+      files: true,
+      (client) async => attachmentAt(await _fetch(client, id), index),
+    );
+  }
 
   @override
   Future<List<String>> move(List<String> ids, Place place) => _imap((

@@ -114,23 +114,38 @@ void main() {
     final mixed = await alice.read(id);
     expect(mixed.text.trim(), 'plain words');
     expect(mixed.html.trim(), '<b>bold words</b>');
-    expect(mixed.attachments, ['bill.pdf', 'unnamed file']);
+    expect(mixed.attachments.map((f) => f.name), ['bill.pdf', 'unnamed file']);
     expect(mixed.summary.from.label, 'Unknown sender');
     expect(mixed.messageId, '<x@y>');
+    // Also without reading the message first.
+    expect((await open(account).attachment(id, 0)).name, 'bill.pdf');
 
     onRead(id, (json) {
       json
         ..['MIMEType'] = 'text/html'
         ..['ExternalID'] = null
         ..['Attachments'] = [
-          {'Name': 'photo.jpg'},
-          {'Name': "UTF-8''notes ąę.txt"},
+          {
+            'Name': 'photo.jpg',
+            'MIMEType': 'image/jpeg',
+            'Size': 7,
+            'Headers': {'content-id': '<one@x>'},
+          },
+          {
+            'Name': "UTF-8''notes ąę.txt",
+            'Headers': {
+              'content-id': ['<two@x>', '<three@x>'],
+            },
+          },
         ];
     });
     final html = await alice.read(id);
     expect(html.html, contains('<b>bold words</b>'));
     expect(html.text, isEmpty);
-    expect(html.attachments, ['photo.jpg', 'notes ąę.txt']);
+    expect(html.attachments.map((f) => (f.name, f.type, f.size, f.contentId)), [
+      ('photo.jpg', 'image/jpeg', 7, 'one@x'),
+      ('notes ąę.txt', '', 0, 'two@x'),
+    ]);
     expect(html.messageId, isEmpty);
   });
 
@@ -182,15 +197,16 @@ void main() {
       final message = await backend.read(line.id);
       expect(message.text, 'Look');
       // The simulator puts them in an order of its own.
-      expect(message.attachments, unorderedEquals(files.map((f) => f.name)));
+      final names = [for (final file in message.attachments) file.name];
+      expect(names, unorderedEquals(files.map((f) => f.name)));
+      proton.log.clear();
       for (final file in files) {
-        final got = await backend.attachment(
-          line.id,
-          message.attachments.indexOf(file.name),
-        );
+        final got = await backend.attachment(line.id, names.indexOf(file.name));
         expect(got.name, file.name);
         expect(got.bytes, file.bytes, reason: file.name);
       }
+      // The message itself is not fetched again for each file.
+      expect(proton.log, hasLength(files.length));
     }
 
     final forms = proton.bodies['POST /mail/v4/attachments']!

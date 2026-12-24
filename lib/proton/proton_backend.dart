@@ -11,6 +11,13 @@ import 'package:mail_client/proton/proton_api.dart';
 import 'package:mail_client/proton/proton_crypto.dart';
 import 'package:mail_client/proton/proton_login.dart';
 
+typedef _Opened = ({
+  Map<String, dynamic> json,
+  List<PrivateKey> keys,
+  String body,
+  MimeMessage? mime,
+});
+
 /// Proton Mail through its own API, decrypted on this device.
 class ProtonBackend implements MailBackend {
   /// [account] comes from [protonLogin]; renewed tokens go to the accounts.
@@ -36,6 +43,9 @@ class ProtonBackend implements MailBackend {
   final ProtonApi _api;
   final _unlocked = <String, Future<List<PrivateKey>>>{};
   Future<(List<String>, List<Map<String, dynamic>>)>? _keyring;
+
+  // The message read last: its files are asked for next, one by one.
+  (String, _Opened)? _last;
 
   @override
   Future<List<MailSummary>> list(Folder folder, {int page = 0}) async {
@@ -98,10 +108,17 @@ class ProtonBackend implements MailBackend {
     return (body, isTree ? MimeMessage.parseFromText(body) : null);
   }
 
-  @override
-  Future<MailMessage> read(String id) async {
+  Future<_Opened> _openMessage(String id) async {
     final (json, keys) = await _fetch(id);
     final (body, mime) = await _body(json, keys);
+    return (json: json, keys: keys, body: body, mime: mime);
+  }
+
+  @override
+  Future<MailMessage> read(String id) async {
+    final opened = await _openMessage(id);
+    _last = (id, opened);
+    final (:json, keys: _, :body, :mime) = opened;
     final type = json['MIMEType'] as String;
     final externalId = json['ExternalID'] as String? ?? '';
     return MailMessage(
@@ -119,8 +136,14 @@ class ProtonBackend implements MailBackend {
           ? body
           : '',
       attachments: [
-        for (final file in _files(json)) _fileName(file),
-        if (mime != null) ...attachmentNames(mime),
+        for (final file in _files(json))
+          Attachment(
+            _fileName(file),
+            type: file['MIMEType'] as String? ?? '',
+            contentId: _contentId(file['Headers']),
+            size: file['Size'] as int? ?? 0,
+          ),
+        if (mime != null) ...attachmentsOf(mime),
       ],
       messageId: externalId.isEmpty ? '' : '<$externalId>',
     );
@@ -131,10 +154,12 @@ class ProtonBackend implements MailBackend {
 
   @override
   Future<AttachedFile> attachment(String id, int index) async {
-    final (json, keys) = await _fetch(id);
+    final (:json, :keys, body: _, :mime) = switch (_last) {
+      (final last, final opened) when last == id => opened,
+      _ => await _openMessage(id),
+    };
     final files = _files(json);
     if (index >= files.length) {
-      final (_, mime) = await _body(json, keys);
       return attachmentAt(mime ?? MimeMessage(), index - files.length);
     }
     final file = files[index];
@@ -231,6 +256,13 @@ class ProtonBackend implements MailBackend {
   static String _fileName(Map<String, dynamic> file) =>
       (file['Name'] as String).replaceFirst(_marker, '');
   static final _marker = RegExp("^utf-8''", caseSensitive: false);
+
+  // A header that appears twice comes as a list.
+  static String _contentId(Object? headers) => switch (headers) {
+    {'content-id': final String id} => plainContentId(id),
+    {'content-id': [final String id, ...]} => plainContentId(id),
+    _ => '',
+  };
 
   // Puts one file next to the draft [message]; returns the file's id.
   Future<String> _upload(String message, String name, SealedFile file) async {

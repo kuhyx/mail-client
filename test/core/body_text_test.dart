@@ -72,4 +72,76 @@ void main() {
       '[picture] <https://a.pl/>',
     );
   });
+
+  group('for the screen', () {
+    List<Picture> pictures(String html) => [
+      for (final part in screenParts(_mail(html: html))) ?part.picture,
+    ];
+
+    test('keeps pictures in their place, with their links', () {
+      final parts = screenParts(
+        _mail(
+          text: 'plain',
+          html: '''
+<p>Hi <img src="cid:logo@x" alt=" Logo "></p>
+<a href="https://a.pl/"><img src="http://x.pl/a.png"></a>''',
+        ),
+      );
+      expect(parts.map((p) => (p.text, '${p.link}', '${p.picture?.source}')), [
+        ('Hi', 'null', 'null'),
+        (' ', 'null', 'null'),
+        ('Logo', 'null', 'cid:logo@x'),
+        ('\n\n', 'null', 'null'),
+        // Never over an open line.
+        ('[picture]', 'https://a.pl/', 'https://x.pl/a.png'),
+      ]);
+    });
+
+    test('prefers the plain text when there is no picture', () {
+      const html = '<b>rich</b><img src="file:///etc/passwd"><img>';
+      final parts = screenParts(_mail(text: 'plain', html: html));
+      expect(parts.single.text, 'plain');
+    });
+
+    test('leaves out what only reports back or makes room', () {
+      expect(
+        pictures('''
+<img src="https://x.pl/1" width="1" height="1">
+<img src="https://x.pl/2" style="width: 0px">
+<img src="https://x.pl/3" height="2">
+<img src="https://x.pl/4" style="display:none">
+<div style="display:none"><img src="https://x.pl/5"></div>'''),
+        isEmpty,
+      );
+    });
+
+    test('reads sizes; the style wins over the attribute', () {
+      final sizes = pictures(
+        '''
+<img src="cid:a" width="40" height="20.5">
+<img src="cid:b" width="40" style="max-width:9px; width: 30px">
+<img src="cid:c" width="100%" height="auto">''',
+      ).map((p) => (p.width, p.height));
+      expect(sizes, [(40, 20.5), (30, null), (null, null)]);
+    });
+
+    test('puts pictures on the colour the sender meant', () {
+      final colours = pictures(
+        '''
+<img src="cid:a">
+<table bgcolor="#102030"><tr><td><img src="cid:b"></td>
+<td style="background: #Fa0 none"><img src="cid:c"></td>
+<td style="color: red; background-color: rgb(1, 2, 999)">
+<img src="cid:d"></td>
+<td bgcolor="nonsense"><img src="cid:e"></td></tr></table>''',
+      ).map((p) => p.background);
+      expect(colours, [
+        0xffffffff,
+        0xff102030,
+        0xffffaa00,
+        0xff0102ff,
+        0xff102030,
+      ]);
+    });
+  });
 }

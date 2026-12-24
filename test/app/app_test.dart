@@ -56,7 +56,7 @@ void main() {
           summary: unread,
           cc: const [Address('cy@x.pl')],
           html: 'Hi <a href="https://evil.pl/">bank</a>',
-          attachments: const ['bill.pdf'],
+          attachments: const [Attachment('bill.zip')],
         );
     }
   }
@@ -86,7 +86,7 @@ void main() {
     expect(find.text(a), findsNWidgets(2));
     await tester.tap(find.byKey(const ValueKey((a, '1'))));
     await tester.pumpAndSettle();
-    expect(find.textContaining('bill.pdf'), findsOneWidget);
+    expect(find.textContaining('bill.zip'), findsOneWidget);
     expect(world.backends[a]!.marked, ['1']);
 
     await tap(tester, 'Reply all');
@@ -166,7 +166,7 @@ void main() {
     expect(reader.top, tester.getRect(find.byType(AppBar)).bottom);
     expect(reader.bottom, 900);
     await tap(tester, 'Subject 1');
-    expect(find.textContaining('bill.pdf'), findsOneWidget);
+    expect(find.textContaining('bill.zip'), findsOneWidget);
   });
 
   testWidgets('retries a message that fails to load', (tester) async {
@@ -178,31 +178,36 @@ void main() {
     expect(find.text('This is gone.'), findsOneWidget);
     backend.messages['1'] = message;
     await tap(tester, 'Try again');
-    expect(find.textContaining('bill.pdf'), findsOneWidget);
+    expect(find.textContaining('bill.zip'), findsOneWidget);
   });
 
   testWidgets('saves the files of a message', (tester) async {
     await mail([a]);
     final picker = FakePicker();
     world.backends[a]!.files['1'] = [
-      AttachedFile('../bill.pdf', Uint8List.fromList([1, 2])),
+      AttachedFile('../bill.zip', Uint8List.fromList([1, 2])),
     ];
     await start(tester);
     await tap(tester, 'Subject 1');
-    await tap(tester, 'Save bill.pdf');
+    final backend = world.backends[a]!..failure = const MailException('down');
+    await tap(tester, 'Save bill.zip');
+    expect(find.text('down'), findsOneWidget);
+    backend.failure = null;
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+    await tap(tester, 'Save bill.zip');
     expect(find.text('Saved.'), findsOneWidget);
-    expect(picker.saved.single.name, 'bill.pdf');
+    expect(picker.saved.single.name, 'bill.zip');
     expect(picker.saved.single.bytes, [1, 2]);
     await tester.pump(const Duration(seconds: 9));
     await tester.pumpAndSettle();
 
     picker.saves = false;
-    await tap(tester, 'Save bill.pdf');
+    await tap(tester, 'Save bill.zip');
     expect(find.byType(SnackBar), findsNothing);
-    world.backends[a]!.failure = const MailException('down');
-    await tap(tester, 'Save bill.pdf');
-    expect(find.text('down'), findsOneWidget);
     expect(picker.saved, hasLength(1));
+    // Once after the failure, not once per save.
+    expect(backend.fetched, [0, 0]);
   });
 
   testWidgets('deletes and archives the open message', (tester) async {

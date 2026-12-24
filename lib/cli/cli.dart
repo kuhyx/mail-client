@@ -299,7 +299,7 @@ class _ReadCommand extends _MailCommand {
     show({
       ...message.summary.toJson(),
       'cc': [for (final address in message.cc) '$address'],
-      'attachments': message.attachments,
+      'attachments': [for (final file in message.attachments) file.name],
       'text': bodyText(message),
     });
   }
@@ -329,10 +329,10 @@ class _SaveCommand extends _MailCommand {
   Future<void> run() async {
     final id = single('message id from "mail-client list"');
     final (_, backend) = await mailbox();
-    final names = (await backend.read(id)).attachments;
+    final files = (await backend.read(id)).attachments;
     show({
       'saved': [
-        for (var index = 0; index < names.length; index++)
+        for (var index = 0; index < files.length; index++)
           await saveFile(
             await backend.attachment(id, index),
             args.option('dir')!,

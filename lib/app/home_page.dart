@@ -4,6 +4,7 @@ import 'package:mail_client/app/add_account_page.dart';
 import 'package:mail_client/app/compose_page.dart';
 import 'package:mail_client/app/mailbox_model.dart';
 import 'package:mail_client/app/menu.dart';
+import 'package:mail_client/app/message_body.dart';
 import 'package:mail_client/app/message_list.dart';
 import 'package:mail_client/app/reader.dart';
 import 'package:mail_client/core/models.dart';
