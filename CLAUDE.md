@@ -56,3 +56,8 @@ one JSON command line over the same core. `README.md` says what it can do.
   are in the owner's real mail, and `send`, `archive` and `delete` act at once.
 - Material widgets come from `package:material_ui`, not `flutter/material.dart`.
 - Never log or print passwords, tokens or key passphrases.
+
+## Build time
+
+- The release APK holds a build slot 48 s (was 66 s; the board's limit is 60 s): `android/flutter_worker.gradle` compiles
+  the Dart code beside Kotlin and R8, and Gradle's build cache (`org.gradle.caching`) keeps the plugins' outputs.
