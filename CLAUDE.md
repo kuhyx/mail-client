@@ -7,11 +7,12 @@ one JSON command line over the same core. `README.md` says what it can do.
 
 - run: `MAIL_CLIENT_PROFILE=demo flutter run -d linux` (demo accounts: keep `dart run tool/demo.dart` running)
 - test: `flutter test --reporter=failures-only`
+- nightly: `tool/check.sh`
 - test-changed: `scripts/test_changed.sh`
 - lint: `flutter analyze`
 - coverage: `flutter test --coverage --reporter=failures-only`
 - coverage-gaps: `coverage-gaps coverage/lcov.info`
-- check: `tool/check.sh` (what CI runs: format, lint, tests, 100 % coverage)
+- check: `tool/check.sh` (what the night run does: format, lint, tests, 100 % coverage)
 - deploy: `git -C ~/src/mail-client pull --ff-only && bash ~/src/mail-client/scripts/deploy.sh` (installs the app and the command on this PC and starts them, then puts the phone app on the app store; the phone gets updates from there)
 
 ## Layout
