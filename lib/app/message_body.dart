@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:design_system/design_system.dart';
 import 'package:flutter/gestures.dart';
 import 'package:mail_client/app/message_files.dart';
 import 'package:mail_client/core/body_text.dart';
 import 'package:material_ui/material_ui.dart';
+
+// Empty lines, however many the sender left.
+final _gap = RegExp(r'\n(?:[ \t]*\n)+');
 
 /// Opens a page outside the app; false when nothing can.
 typedef OpenLink = Future<bool> Function(Uri link);
@@ -34,6 +38,12 @@ class MessageBody extends StatefulWidget {
 }
 
 class _MessageBodyState extends State<MessageBody> {
+  // An empty line half as high as one with text.
+  static const _halfLine = TextSpan(
+    text: '\n',
+    style: TextStyle(fontSize: AppTextSize.body / 2),
+  );
+
   late final List<InlineSpan Function(TextStyle link)> _spans;
   final _recognizers = <TapGestureRecognizer>[];
 
@@ -51,7 +61,17 @@ class _MessageBodyState extends State<MessageBody> {
 
   InlineSpan Function(TextStyle) _text(TextPart part) {
     final link = part.link;
-    if (link == null) return (_) => TextSpan(text: part.text);
+    if (link == null) {
+      final blocks = part.text.split(_gap);
+      return (_) => TextSpan(
+        children: [
+          for (final (index, block) in blocks.indexed) ...[
+            if (index > 0) ...[const TextSpan(text: '\n'), _halfLine],
+            TextSpan(text: block),
+          ],
+        ],
+      );
+    }
     final recognizer = TapGestureRecognizer()
       ..onTap = () => unawaited(_open(link));
     _recognizers.add(recognizer);
@@ -126,6 +146,10 @@ class _MessageBodyState extends State<MessageBody> {
     );
     return SelectableText.rich(
       TextSpan(children: [for (final span in _spans) span(link)]),
+      style: const TextStyle(height: 1.25),
+      // The least height of a line. By default, and with StrutStyle.disabled
+      // too, an empty line is as high as one with text.
+      strutStyle: const StrutStyle(fontSize: 1, height: 1),
     );
   }
 }

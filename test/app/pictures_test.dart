@@ -141,7 +141,7 @@ void main() {
     expect(tester.getSize(image('Logo')), const Size(60, 50));
     expect(tester.getSize(image('Shop')), const Size(80, 40));
     // Never wider than the text.
-    expect(tester.getSize(image('Wide')).width, 368);
+    expect(tester.getSize(image('Wide')).width, 384);
     expect(tester.getSize(picture('Speck')), Size.zero);
     for (final label in ['Junk', 'Gone', 'Lost']) {
       expect(image(label), findsNothing);

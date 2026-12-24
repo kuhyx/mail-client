@@ -17,6 +17,9 @@ import 'package:material_ui/material_ui.dart';
 // Larger files wait until the user asks for them.
 const _mostUnasked = 10000000;
 
+// Lower than other bars: every line counts for the mail.
+const double _barHeight = 40;
+
 /// One message.
 class Reader extends StatefulWidget {
   /// Fetches the message behind [line].
@@ -26,6 +29,7 @@ class Reader extends StatefulWidget {
     required this.openLink,
     required this.onReply,
     required this.onMove,
+    required this.beside,
     super.key,
   });
 
@@ -44,6 +48,9 @@ class Reader extends StatefulWidget {
   /// Moves this message away.
   final void Function(Place place) onMove;
 
+  /// Whether the list stays in view beside it; else it is a page of its own.
+  final bool beside;
+
   @override
   State<Reader> createState() => _ReaderState();
 }
@@ -53,6 +60,7 @@ class _ReaderState extends State<Reader> {
   final _previews = <int, Future<AttachedFile>>{};
   MessageFiles? _files;
   bool _busy = false;
+  bool _details = false;
 
   @override
   void initState() {
@@ -109,116 +117,197 @@ class _ReaderState extends State<Reader> {
   Widget build(BuildContext context) => FutureBuilder(
     future: _message,
     builder: (context, snapshot) {
-      if (snapshot.connectionState != ConnectionState.done) {
-        return const Center(child: CircularProgressIndicator());
-      }
-      final files = snapshot.data;
-      if (files == null) {
-        return Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 12,
-            children: [
-              Text(problemText(snapshot.error!), textAlign: TextAlign.center),
-              FilledButton(onPressed: _retry, child: const Text('Try again')),
-            ],
+      final done = snapshot.connectionState == ConnectionState.done;
+      final files = done ? snapshot.data : null;
+      return Column(
+        children: [
+          _bar(files?.message),
+          Expanded(
+            child: files != null
+                ? _mail(context, files)
+                : Center(
+                    child: done
+                        ? _problem(snapshot.error!)
+                        : const CircularProgressIndicator(),
+                  ),
           ),
-        );
-      }
-      return SingleChildScrollView(
-        // Room at the end, so the Write button never covers the last lines.
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 12,
-          children: [
-            _header(context, files),
-            const Divider(height: 1),
-            MessageBody(
-              files: files,
-              openLink: widget.openLink,
-              onOpenFile: (index) => _show(files, index, FileKind.picture),
-            ),
-            for (final (index, file) in files.rest)
-              if (kindOf(file) case final kind? when file.size <= _mostUnasked)
-                FilePreview(
-                  name: safeFileName(file.name),
-                  kind: kind,
-                  file: _previews[index] ??= files.later(index),
-                  onOpen: () => _show(files, index, kind),
-                ),
-          ],
-        ),
+        ],
       );
     },
   );
 
-  Widget _header(BuildContext context, MessageFiles files) {
-    final message = files.message;
-    final line = message.summary;
-    final toAll = replyDraft(message, all: true);
-    String join(List<Address> list) => list.join(', ');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 4,
-      children: [
-        SelectableText(
-          line.subject.isEmpty ? '(no subject)' : line.subject,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        SelectableText('From: ${line.from}'),
-        SelectableText('To: ${join(line.to)}'),
-        if (message.cc.isNotEmpty) SelectableText('Cc: ${join(message.cc)}'),
-        Text(longDate(line.date)),
-        for (final (index, file) in files.rest)
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                style: AppButton.small,
-                onPressed: _busy ? null : () => _save(files, index),
-                icon: const Icon(Icons.attach_file),
-                label: Text('Save ${safeFileName(file.name)}'),
-              ),
-              if (kindOf(file) case final kind?)
-                OutlinedButton(
-                  style: AppButton.small,
-                  onPressed: () => _show(files, index, kind),
-                  child: const Text('Open'),
-                ),
-            ],
+  Widget _problem(Object error) => Column(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 12,
+    children: [
+      Text(problemText(error), textAlign: TextAlign.center),
+      FilledButton(onPressed: _retry, child: const Text('Try again')),
+    ],
+  );
+
+  // One slim row for all that is not the mail. Its buttons are as wide as
+  // everywhere, so they stay easy to hit. [message] is null until it is there.
+  Widget _bar(MailMessage? message) {
+    VoidCallback? once(void Function(MailMessage message) act) =>
+        message == null ? null : () => act(message);
+    final toAll = message == null ? null : replyDraft(message, all: true);
+    return AppBar(
+      primary: !widget.beside,
+      automaticallyImplyLeading: !widget.beside,
+      toolbarHeight: _barHeight,
+      leadingWidth: AppButtonSize.normal,
+      titleSpacing: widget.beside ? AppSpacing.sm : 0,
+      title: _sender(message),
+      actions: [
+        // First, so that the others keep their place when it appears.
+        if (toAll != null && toAll.cc.isNotEmpty)
+          IconButton(
+            onPressed: () => widget.onReply(toAll),
+            tooltip: 'Reply all',
+            icon: const Icon(Icons.reply_all),
           ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton.icon(
-              onPressed: () => widget.onReply(replyDraft(message)),
-              icon: const Icon(Icons.reply),
-              label: const Text('Reply'),
-            ),
-            if (toAll.cc.isNotEmpty)
-              OutlinedButton.icon(
-                onPressed: () => widget.onReply(toAll),
-                icon: const Icon(Icons.reply_all),
-                label: const Text('Reply all'),
-              ),
-            if (widget.model.folder == Folder.inbox)
-              OutlinedButton.icon(
-                onPressed: () => widget.onMove(Place.archive),
-                icon: const Icon(Icons.archive_outlined),
-                label: const Text('Archive'),
-              ),
-            OutlinedButton.icon(
-              onPressed: () => widget.onMove(Place.trash),
-              icon: const Icon(Icons.delete_outline),
-              label: const Text('Delete'),
-            ),
-          ],
+        IconButton(
+          onPressed: once((message) => widget.onReply(replyDraft(message))),
+          tooltip: 'Reply',
+          icon: const Icon(Icons.reply),
         ),
-        if (_busy) const LinearProgressIndicator(),
+        if (widget.model.folder == Folder.inbox)
+          IconButton(
+            onPressed: once((_) => widget.onMove(Place.archive)),
+            tooltip: 'Archive',
+            icon: const Icon(Icons.archive_outlined),
+          ),
+        IconButton(
+          onPressed: once((_) => widget.onMove(Place.trash)),
+          tooltip: 'Delete',
+          icon: const Icon(Icons.delete_outline),
+        ),
       ],
     );
   }
+
+  // Name and time above the address, because a name can lie. A tap shows the
+  // rest.
+  Widget _sender(MailMessage? message) {
+    final line = message?.summary ?? widget.line;
+    final files = message?.attachments.length ?? 0;
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.25, // More would not fit into the bar.
+      child: Tooltip(
+        message: 'Sender and recipients',
+        // one-look: the two lines of the bar's title, not a button.
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => _details = !_details),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                [
+                  line.from.label,
+                  shortDate(line.date, DateTime.now()),
+                  if (files == 1) '1 file' else if (files > 1) '$files files',
+                ].join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: AppTextSize.label,
+                  height: 1.2,
+                ),
+              ),
+              if (line.from.name.isNotEmpty)
+                Text(
+                  line.from.email,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: AppTextSize.caption,
+                    fontWeight: FontWeight.normal,
+                    height: 1.2,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _mail(BuildContext context, MessageFiles files) {
+    final subject = files.message.summary.subject;
+    // The Write button floats over the pane beside the list only; it must not
+    // cover the last lines.
+    final end = widget.beside ? 88 : MediaQuery.paddingOf(context).bottom;
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(8, 0, 8, 8.0 + end),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.xs,
+        children: [
+          SelectableText(
+            subject.isEmpty ? '(no subject)' : subject,
+            style: const TextStyle(
+              fontSize: AppTextSize.body,
+              fontWeight: FontWeight.w700,
+              height: 1.25,
+            ),
+          ),
+          if (_details) _people(files.message),
+          MessageBody(
+            files: files,
+            openLink: widget.openLink,
+            onOpenFile: (index) => _show(files, index, FileKind.picture),
+          ),
+          if (files.rest.isNotEmpty) _buttons(files),
+          if (_busy) const LinearProgressIndicator(),
+          for (final (index, file) in files.rest)
+            if (kindOf(file) case final kind? when file.size <= _mostUnasked)
+              FilePreview(
+                name: safeFileName(file.name),
+                kind: kind,
+                file: _previews[index] ??= files.later(index),
+                onOpen: () => _show(files, index, kind),
+              ),
+        ],
+      ),
+    );
+  }
+
+  Widget _people(MailMessage message) {
+    final line = message.summary;
+    return SelectableText(
+      [
+        'From: ${line.from}',
+        'To: ${line.to.join(', ')}',
+        if (message.cc.isNotEmpty) 'Cc: ${message.cc.join(', ')}',
+        longDate(line.date),
+      ].join('\n'),
+      style: TextStyle(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+        fontSize: AppTextSize.label,
+        height: 1.25,
+      ),
+    );
+  }
+
+  Widget _buttons(MessageFiles files) => Wrap(
+    spacing: AppSpacing.sm,
+    children: [
+      for (final (index, file) in files.rest) ...[
+        OutlinedButton.icon(
+          style: AppButton.small,
+          onPressed: _busy ? null : () => _save(files, index),
+          icon: const Icon(Icons.attach_file),
+          label: Text('Save ${safeFileName(file.name)}'),
+        ),
+        if (kindOf(file) case final kind?)
+          OutlinedButton(
+            style: AppButton.small,
+            onPressed: () => _show(files, index, kind),
+            child: const Text('Open'),
+          ),
+      ],
+    ],
+  );
 }

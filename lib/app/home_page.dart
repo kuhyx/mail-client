@@ -116,6 +116,7 @@ class _HomePageState extends State<HomePage> {
     model: _model,
     line: line,
     openLink: widget.openLink,
+    beside: beside,
     onReply: (draft) => _compose(line.account, draft),
     onMove: (place) {
       if (!beside) Navigator.of(context).pop();
@@ -126,7 +127,7 @@ class _HomePageState extends State<HomePage> {
   void _open(MailSummary line, {required bool beside}) {
     setState(() => _selected = beside ? line : null);
     if (beside) return;
-    _push(Scaffold(appBar: AppBar(), body: _reader(line, beside: false)));
+    _push(Scaffold(body: _reader(line, beside: false)));
   }
 
   @override

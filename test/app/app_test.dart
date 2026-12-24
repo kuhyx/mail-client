@@ -1,7 +1,9 @@
+import 'package:design_system/design_system.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mail_client/app/home_page.dart';
+import 'package:mail_client/app/message_body.dart';
 import 'package:mail_client/app/reader.dart';
 import 'package:mail_client/core/backend.dart';
 import 'package:mail_client/core/models.dart';
@@ -27,6 +29,7 @@ void main() {
     opened.clear();
     await tester.pumpWidget(
       MaterialApp(
+        theme: buildLightTheme(),
         home: HomePage(
           services: world.services,
           openLink: (link) async {
@@ -41,6 +44,11 @@ void main() {
 
   Future<void> tap(WidgetTester tester, String text) async {
     await tester.tap(find.text(text).last);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> press(WidgetTester tester, String tooltip) async {
+    await tester.tap(find.byTooltip(tooltip));
     await tester.pumpAndSettle();
   }
 
@@ -89,7 +97,7 @@ void main() {
     expect(find.textContaining('bill.zip'), findsOneWidget);
     expect(world.backends[a]!.marked, ['1']);
 
-    await tap(tester, 'Reply all');
+    await press(tester, 'Reply all');
     expect(find.text('cy@x.pl'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('body')), 'Fine.');
     await tap(tester, 'Send');
@@ -98,8 +106,60 @@ void main() {
     expect(sent.body, 'Fine.');
     expect(sent.replyTo?.summary.id, '1');
     expect(find.text('Sent.'), findsOneWidget);
-    await tap(tester, 'Reply');
+    await press(tester, 'Reply');
     expect(find.text('cy@x.pl'), findsNothing);
+  });
+
+  testWidgets('leaves the screen of a phone to the mail', (tester) async {
+    await mail([a]);
+    world.backends[a]!.messages['1'] = MailMessage(
+      summary: line(a, '1'),
+      cc: const [Address('cy@x.pl')],
+      text: 'One\n\nTwo\n \n\n\nThree',
+      attachments: const [Attachment('bill.zip'), Attachment('b.zip')],
+    );
+    await start(tester);
+    // The gesture bar of the phone.
+    tester.view.padding = const FakeViewPadding(top: 50, bottom: 20);
+    await tap(tester, 'Subject 1');
+
+    // Below the status bar: one slim row, then the subject, then the mail.
+    final body = tester.getRect(find.byType(MessageBody));
+    expect(tester.getRect(find.byType(AppBar)).bottom, 90);
+    expect(tester.getRect(find.text('Subject 1')).top, 90);
+    expect(body.top, 114);
+    expect((body.left, body.right), (8, 392));
+    expect(find.byType(Divider), findsNothing);
+    // Three lines of 20 and two gaps of half a line.
+    expect(body.height, 80);
+    // The files come after the text.
+    expect(tester.getRect(find.text('Save bill.zip')).top, greaterThan(194));
+
+    // Sender and time stand in the bar; a tap shows the rest.
+    expect(find.textContaining('Ann · '), findsOneWidget);
+    expect(find.textContaining(' · 2 files'), findsOneWidget);
+    expect(find.text('ann@x.pl'), findsOneWidget);
+    expect(find.textContaining('Cc: cy@x.pl'), findsNothing);
+    await press(tester, 'Sender and recipients');
+    expect(
+      find.textContaining('From: Ann <ann@x.pl>\nTo: $a\nCc: cy@x.pl\n'),
+      findsOneWidget,
+    );
+    await press(tester, 'Sender and recipients');
+    expect(find.textContaining('Cc: cy@x.pl'), findsNothing);
+  });
+
+  testWidgets('fits its bar into a narrow phone with large text', (
+    tester,
+  ) async {
+    await mail([a]);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await start(tester, width: 320);
+    await tap(tester, 'Subject 1');
+    expect(find.byTooltip('Reply all'), findsOneWidget);
+    expect(tester.getSize(find.byType(AppBar)).height, 40);
+    expect(tester.takeException(), isNull);
   });
 
   // With Android's bold text setting every line is bold.
@@ -161,10 +221,12 @@ void main() {
     expect(find.text('Pick a message.'), findsOneWidget);
     await tap(tester, 'Subject 2');
     expect(find.text('(empty message)'), findsOneWidget);
-    expect(find.text('Reply all'), findsNothing);
+    expect(find.byTooltip('Reply all'), findsNothing);
     final reader = tester.getRect(find.byType(Reader));
-    expect(reader.top, tester.getRect(find.byType(AppBar)).bottom);
+    expect(reader.top, tester.getRect(find.byType(AppBar).last).bottom);
     expect(reader.bottom, 900);
+    // The page behind has the menu; the message has no page to go back to.
+    expect(find.byTooltip('Open navigation menu'), findsOneWidget);
     await tap(tester, 'Subject 1');
     expect(find.textContaining('bill.zip'), findsOneWidget);
   });
@@ -176,6 +238,11 @@ void main() {
     final message = backend.messages.remove('1')!;
     await tap(tester, 'Subject 1');
     expect(find.text('This is gone.'), findsOneWidget);
+    // Nothing to answer or to move yet.
+    await press(tester, 'Reply');
+    await press(tester, 'Delete');
+    expect(find.text('This is gone.'), findsOneWidget);
+    expect(backend.moved, isEmpty);
     backend.messages['1'] = message;
     await tap(tester, 'Try again');
     expect(find.textContaining('bill.zip'), findsOneWidget);
@@ -215,7 +282,7 @@ void main() {
     final moved = world.backends[a]!.moved;
     await start(tester);
     await tap(tester, 'Subject 1');
-    await tap(tester, 'Delete');
+    await press(tester, 'Delete');
     expect(find.byType(Reader), findsNothing);
     expect(find.text('Subject 1'), findsNothing);
     expect(find.text('Message moved to the trash.'), findsOneWidget);
@@ -224,7 +291,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await start(tester, width: 1200);
     await tap(tester, 'Subject 1');
-    await tap(tester, 'Archive');
+    await press(tester, 'Archive');
     expect(moved[Place.archive], ['1']);
     expect(find.text('Pick a message.'), findsOneWidget);
   });
@@ -259,32 +326,27 @@ void main() {
   testWidgets('moves all selected messages at once', (tester) async {
     await mail([a, b]);
     await start(tester);
-    Future<void> press(String tooltip) async {
-      await tester.tap(find.byTooltip(tooltip));
-      await tester.pumpAndSettle();
-    }
-
     await tester.tap(find.byType(Checkbox).first);
     await tester.pumpAndSettle();
     expect(find.text('1 selected'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey((b, '2'))));
     await tester.pumpAndSettle();
     expect(find.text('2 selected'), findsOneWidget);
-    await press('Clear selection');
+    await press(tester, 'Clear selection');
     await tester.longPress(find.byKey(const ValueKey((b, '2'))));
     await tester.pumpAndSettle();
-    await press('Archive selected');
+    await press(tester, 'Archive selected');
     expect(world.backends[b]!.moved[Place.archive], ['2']);
     // A double tap must not hit another button.
     final place = tester.getCenter(find.byTooltip('Select all'));
-    await press('Select all');
+    await press(tester, 'Select all');
     expect(find.text('3 selected'), findsOneWidget);
     expect(tester.getCenter(find.byTooltip('Select all')), place);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Inbox'), findsOneWidget);
-    await press('Select all');
-    await press('Delete selected');
+    await press(tester, 'Select all');
+    await press(tester, 'Delete selected');
     expect(world.backends[a]!.moved[Place.trash], ['1', '2']);
     expect(find.text('3 messages moved to the trash.'), findsOneWidget);
     expect(find.text('No messages.'), findsOneWidget);
