@@ -1,3 +1,4 @@
+import 'package:design_system/design_system.dart';
 import 'package:flutter/services.dart';
 import 'package:mail_client/app/file_dialogs.dart';
 import 'package:mail_client/app/mailbox_model.dart';
@@ -120,6 +121,7 @@ class _ComposePageState extends State<ComposePage> {
             child: const Text('Keep writing'),
           ),
           FilledButton(
+            style: AppButton.filled(AppButtonTone.danger),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Throw away'),
           ),
@@ -160,22 +162,26 @@ class _ComposePageState extends State<ComposePage> {
               icon: const Icon(Icons.attach_file),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: FilledButton.icon(
+              padding: const EdgeInsets.only(right: AppSpacing.sm),
+              // No icon: with one the title does not fit on a phone.
+              child: FilledButton(
                 onPressed: _sending || _attaching ? null : _send,
-                icon: const Icon(Icons.send),
-                label: Text(_sending ? 'Sending…' : 'Send'),
+                child: Text(_sending ? 'Sending…' : 'Send'),
               ),
             ),
           ],
         ),
         body: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.md),
           children: [
             if (_problem case final problem?)
-              Text(
-                problem,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: AppBanner(
+                  problem,
+                  tone: AppPillTone.danger,
+                  icon: Icons.error_outline,
+                ),
               ),
             DropdownButtonFormField<String>(
               initialValue: _from,
@@ -193,9 +199,13 @@ class _ComposePageState extends State<ComposePage> {
                   ),
               ],
             ),
+            const SizedBox(height: AppSpacing.sm),
             _line('To', _to),
+            const SizedBox(height: AppSpacing.sm),
             _line('Cc', _cc),
+            const SizedBox(height: AppSpacing.sm),
             _line('Subject', _subject),
+            const SizedBox(height: AppSpacing.sm),
             Wrap(
               spacing: 8,
               children: [
@@ -218,10 +228,7 @@ class _ComposePageState extends State<ComposePage> {
               minLines: 12,
               maxLines: null,
               autofocus: widget.start.replyTo != null,
-              decoration: const InputDecoration(
-                hintText: 'Your message',
-                border: OutlineInputBorder(),
-              ),
+              decoration: const InputDecoration(hintText: 'Your message'),
             ),
           ],
         ),

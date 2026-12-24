@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:design_system/design_system.dart';
 import 'package:mail_client/app/mailbox_model.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,6 +43,7 @@ class Menu extends StatelessWidget {
             child: const Text('Cancel'),
           ),
           FilledButton(
+            style: AppButton.filled(AppButtonTone.danger),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Remove'),
           ),

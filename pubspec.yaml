@@ -1,7 +1,7 @@
 name: mail_client
 description: "Read and send Gmail and Proton Mail, on Linux and Android."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.1.1+2
 
 environment:
   sdk: ^3.14.3
@@ -14,6 +14,12 @@ dependencies:
   crypto: 3.0.7
   # OpenPGP in pure Dart: Proton keys and message bodies.
   dart_pg: 2.1.0
+  # The shared look: palette, component themes and widgets.
+  design_system:
+    git:
+      url: https://github.com/kuhyx/utils
+      ref: design_system-v0.6.6
+      path: design_system
   # IMAP, SMTP and MIME.
   enough_mail: 3.0.2
   # The system's dialogs to attach and save files.

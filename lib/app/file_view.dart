@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:design_system/design_system.dart';
 import 'package:mail_client/app/message_body.dart';
 import 'package:mail_client/core/file_kind.dart';
 import 'package:mail_client/core/models.dart';
@@ -12,6 +13,10 @@ import 'package:printing/printing.dart';
 const _sorry = Text(
   'This file cannot be shown here. Save it to open it in another app.',
 );
+
+// Not on the white behind a picture: the words of the dark theme are light.
+Widget _broken(BuildContext context, Object _, StackTrace? _) =>
+    ColoredBox(color: Theme.of(context).colorScheme.surface, child: _sorry);
 
 // More would hold up the screen for seconds.
 const _mostCharacters = 100000;
@@ -57,7 +62,7 @@ class FilePage extends StatelessWidget {
         FileKind.picture => _Zoom(
           child: ColoredBox(
             color: Colors.white,
-            child: Image.memory(bytes, errorBuilder: (_, _, _) => _sorry),
+            child: Image.memory(bytes, errorBuilder: _broken),
           ),
         ),
         FileKind.pdf => _PdfPages(bytes),
@@ -94,7 +99,7 @@ class FilePreview extends StatelessWidget {
   final VoidCallback onOpen;
 
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => AppCard(
     onTap: onOpen,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -111,7 +116,7 @@ class FilePreview extends StatelessWidget {
                 child: Image.memory(
                   bytes,
                   cacheWidth: screenPixels(context),
-                  errorBuilder: (_, _, _) => _sorry,
+                  errorBuilder: _broken,
                 ),
               ),
               FileKind.pdf => _PdfPage(bytes, 0),
@@ -204,6 +209,7 @@ class _PdfPagesState extends State<_PdfPages> {
       key: ValueKey(page),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1000),
+        // one-look: a tap on the drawn page zooms it; it is not a button.
         child: GestureDetector(
           onTap: () => _zoom(page),
           child: _PdfPage(

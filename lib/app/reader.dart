@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:design_system/design_system.dart';
 import 'package:mail_client/app/file_dialogs.dart';
 import 'package:mail_client/app/file_view.dart';
 import 'package:mail_client/app/mailbox_model.dart';
@@ -172,14 +173,17 @@ class _ReaderState extends State<Reader> {
         for (final (index, file) in files.rest)
           Wrap(
             spacing: 8,
+            runSpacing: 8,
             children: [
-              TextButton.icon(
+              OutlinedButton.icon(
+                style: AppButton.small,
                 onPressed: _busy ? null : () => _save(files, index),
                 icon: const Icon(Icons.attach_file),
                 label: Text('Save ${safeFileName(file.name)}'),
               ),
               if (kindOf(file) case final kind?)
-                TextButton(
+                OutlinedButton(
+                  style: AppButton.small,
                   onPressed: () => _show(files, index, kind),
                   child: const Text('Open'),
                 ),
@@ -187,25 +191,26 @@ class _ReaderState extends State<Reader> {
           ),
         Wrap(
           spacing: 8,
+          runSpacing: 8,
           children: [
-            FilledButton.tonalIcon(
+            FilledButton.icon(
               onPressed: () => widget.onReply(replyDraft(message)),
               icon: const Icon(Icons.reply),
               label: const Text('Reply'),
             ),
             if (toAll.cc.isNotEmpty)
-              TextButton.icon(
+              OutlinedButton.icon(
                 onPressed: () => widget.onReply(toAll),
                 icon: const Icon(Icons.reply_all),
                 label: const Text('Reply all'),
               ),
             if (widget.model.folder == Folder.inbox)
-              TextButton.icon(
+              OutlinedButton.icon(
                 onPressed: () => widget.onMove(Place.archive),
                 icon: const Icon(Icons.archive_outlined),
                 label: const Text('Archive'),
               ),
-            TextButton.icon(
+            OutlinedButton.icon(
               onPressed: () => widget.onMove(Place.trash),
               icon: const Icon(Icons.delete_outline),
               label: const Text('Delete'),

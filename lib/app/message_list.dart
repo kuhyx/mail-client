@@ -1,7 +1,11 @@
+import 'package:design_system/design_system.dart';
 import 'package:mail_client/app/mailbox_model.dart';
 import 'package:mail_client/core/dates.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:material_ui/material_ui.dart';
+
+// No colour of its own, so it follows the row, also when the row is picked.
+const _small = TextStyle(fontSize: AppTextSize.label);
 
 /// The merged list of messages.
 class MessageList extends StatelessWidget {
@@ -54,7 +58,7 @@ class MessageList extends StatelessWidget {
               itemCount: problems.length + lines.length + 1,
               itemBuilder: (context, index) {
                 if (index < problems.length) {
-                  return _problem(context, problems[index]);
+                  return _problem(problems[index]);
                 }
                 final at = index - problems.length;
                 return at < lines.length
@@ -68,19 +72,15 @@ class MessageList extends StatelessWidget {
     );
   }
 
-  Widget _problem(BuildContext context, MapEntry<String, String> problem) {
-    final colors = Theme.of(context).colorScheme;
-    return ListTile(
-      tileColor: colors.errorContainer,
-      textColor: colors.onErrorContainer,
-      title: Text(problem.key),
-      subtitle: Text(problem.value),
-      trailing: TextButton(
-        onPressed: model.refresh,
-        child: const Text('Try again'),
-      ),
-    );
-  }
+  Widget _problem(MapEntry<String, String> problem) => AppBanner(
+    '${problem.key}\n${problem.value}',
+    tone: AppPillTone.danger,
+    icon: Icons.error_outline,
+    action: OutlinedButton(
+      onPressed: model.refresh,
+      child: const Text('Try again'),
+    ),
+  );
 
   Widget _line(BuildContext context, MailSummary line) {
     final style = line.unread
@@ -106,10 +106,7 @@ class MessageList extends StatelessWidget {
           Expanded(
             child: Text(who, style: style, overflow: TextOverflow.ellipsis),
           ),
-          Text(
-            shortDate(line.date, DateTime.now()),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
+          Text(shortDate(line.date, DateTime.now()), style: _small),
           // Bold alone does not show when the whole phone is set to bold.
           SizedBox(
             width: 10,
@@ -117,7 +114,10 @@ class MessageList extends StatelessWidget {
                 ? Icon(
                     Icons.circle,
                     size: 10,
-                    color: Theme.of(context).colorScheme.primary,
+                    // A picked row is filled gold itself.
+                    color: selected?.key == line.key
+                        ? null
+                        : Theme.of(context).colorScheme.primary,
                     semanticLabel: 'Unread',
                   )
                 : null,
@@ -133,11 +133,7 @@ class MessageList extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
           if (model.only == null && model.accounts.length > 1)
-            Text(
-              line.account,
-              style: Theme.of(context).textTheme.bodySmall,
-              overflow: TextOverflow.ellipsis,
-            ),
+            Text(line.account, style: _small, overflow: TextOverflow.ellipsis),
         ],
       ),
     );

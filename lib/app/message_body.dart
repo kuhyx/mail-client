@@ -70,6 +70,7 @@ class _MessageBodyState extends State<MessageBody> {
         : null;
     return (style) => WidgetSpan(
       alignment: PlaceholderAlignment.middle,
+      // one-look: a tap on a picture of the mail; it is content, not a button.
       child: GestureDetector(
         onTap: onTap,
         child: MailPicture(

@@ -1,3 +1,4 @@
+import 'package:design_system/design_system.dart';
 import 'package:mail_client/app/device_store.dart';
 import 'package:mail_client/app/home_page.dart';
 import 'package:mail_client/core/accounts.dart';
@@ -22,11 +23,8 @@ class MailApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Mail',
-    theme: ThemeData(colorSchemeSeed: Colors.indigo),
-    darkTheme: ThemeData(
-      colorSchemeSeed: Colors.indigo,
-      brightness: Brightness.dark,
-    ),
+    theme: buildLightTheme(),
+    darkTheme: buildDarkTheme(),
     home: HomePage(
       services: services,
       openLink: (link) => launchUrl(link, mode: LaunchMode.externalApplication),

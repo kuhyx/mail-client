@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:design_system/design_system.dart';
 import 'package:mail_client/app/message_body.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:mail_client/core/services.dart';
@@ -97,7 +98,7 @@ class _AddAccountPageState extends State<AddAccountPage> {
               onPressed: () => Navigator.pop(context),
               child: const Text('Cancel'),
             ),
-            TextButton(
+            OutlinedButton(
               onPressed: () => widget.openLink(page),
               child: const Text('Open puzzle'),
             ),
@@ -145,14 +146,16 @@ class _AddAccountPageState extends State<AddAccountPage> {
                     : 'Use your normal Proton password. It is not stored; only '
                           'the session and the key to your mail are.',
               ),
+              const SizedBox(height: AppSpacing.sm),
               if (gmail)
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: TextButton(
+                  child: OutlinedButton(
                     onPressed: () => widget.openLink(appPasswordsPage),
                     child: const Text('Make an app password'),
                   ),
                 ),
+              const SizedBox(height: AppSpacing.sm),
               TextField(
                 controller: _email,
                 enabled: !_busy,
@@ -161,6 +164,7 @@ class _AddAccountPageState extends State<AddAccountPage> {
                 textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(labelText: 'Address'),
               ),
+              const SizedBox(height: AppSpacing.sm),
               TextField(
                 controller: _password,
                 enabled: !_busy,
@@ -173,11 +177,10 @@ class _AddAccountPageState extends State<AddAccountPage> {
               if (_problem case final problem?)
                 Padding(
                   padding: const EdgeInsets.only(top: 16),
-                  child: Text(
+                  child: AppBanner(
                     problem,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
+                    tone: AppPillTone.danger,
+                    icon: Icons.error_outline,
                   ),
                 ),
               const SizedBox(height: 16),

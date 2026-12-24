@@ -191,7 +191,7 @@ void main() {
     await tap(tester, 'Subject 1');
     final backend = world.backends[a]!..failure = const MailException('down');
     await tap(tester, 'Save bill.zip');
-    expect(find.text('down'), findsOneWidget);
+    expect(find.textContaining('down'), findsOneWidget);
     backend.failure = null;
     await tester.pump(const Duration(seconds: 9));
     await tester.pumpAndSettle();
@@ -303,10 +303,10 @@ void main() {
       [line(a, 'oldest', minute: -99)],
     ];
     await start(tester);
-    expect(find.text('down'), findsOneWidget);
+    expect(find.textContaining('down'), findsOneWidget);
     world.backends[b]!.failure = null;
     await tap(tester, 'Try again');
-    expect(find.text('down'), findsNothing);
+    expect(find.textContaining('down'), findsNothing);
 
     Future<void> menu(String entry) async {
       await tester.tap(find.byTooltip('Open navigation menu'));
