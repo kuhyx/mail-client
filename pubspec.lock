@@ -197,11 +197,11 @@ packages:
     dependency: "direct main"
     description:
       path: design_system
-      ref: "design_system-v0.6.6"
-      resolved-ref: af41c942e8e8ebd489a91be09381f62495917314
+      ref: "design_system-v0.6.7"
+      resolved-ref: a162fa4147585156c254f9013d2e8781d89cfb19
       url: "https://github.com/kuhyx/utils"
     source: git
-    version: "0.6.6"
+    version: "0.6.7"
   encrypter_plus:
     dependency: transitive
     description:
