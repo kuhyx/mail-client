@@ -20,7 +20,7 @@ jobs:
           go-version-file: tool/mailsim/go.mod
           cache: false
 
-      - uses: kuhyx/utils/flutter-setup@flutter-setup-v1
+      - uses: kuhyx/utils/flutter-setup@flutter-setup-v2
         with:
           flutter-version: 3.50.3
 
