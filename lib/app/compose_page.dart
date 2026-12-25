@@ -183,9 +183,8 @@ class _ComposePageState extends State<ComposePage> {
                   icon: Icons.error_outline,
                 ),
               ),
-            DropdownButtonFormField<String>(
+            AppMenuField<String>(
               initialValue: _from,
-              isExpanded: true,
               decoration: const InputDecoration(labelText: 'From'),
               // An answer belongs to the mailbox that holds the original.
               onChanged: _sending || widget.start.replyTo != null
