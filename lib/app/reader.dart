@@ -87,17 +87,21 @@ class _ReaderState extends State<Reader> {
 
   Future<void> _save(MessageFiles files, int index) async {
     if (_busy) return;
-    final messenger = ScaffoldMessenger.of(context);
+    // Outlives the reader, which can be closed while the file comes.
+    final screen = Navigator.of(context).context;
     setState(() => _busy = true);
     String? news;
+    var failed = false;
     try {
       final file = await files.file(index);
       if (await saveFile(file)) news = 'Saved.';
     } on Object catch (error) {
       news = problemText(error);
+      failed = true;
     }
     if (mounted) setState(() => _busy = false);
-    if (news != null) messenger.showSnackBar(SnackBar(content: Text(news)));
+    if (news == null || !screen.mounted) return;
+    failed ? showError(screen, news) : showToast(screen, news);
   }
 
   void _show(MessageFiles files, int index, FileKind kind) {
@@ -151,7 +155,7 @@ class _ReaderState extends State<Reader> {
     return AppBar(
       primary: !widget.beside,
       automaticallyImplyLeading: !widget.beside,
-      leadingWidth: AppButtonSize.normal,
+      leadingWidth: AppButtonSize.touch,
       titleSpacing: widget.beside ? AppSpacing.sm : 0,
       title: _sender(message),
       actions: [
@@ -191,9 +195,7 @@ class _ReaderState extends State<Reader> {
       maxScaleFactor: 1.25, // More would not fit into the bar.
       child: Tooltip(
         message: 'Sender and recipients',
-        // one-look: the two lines of the bar's title, not a button.
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        child: AppTap(
           onTap: () => setState(() => _details = !_details),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

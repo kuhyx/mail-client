@@ -90,8 +90,7 @@ class _MessageBodyState extends State<MessageBody> {
         : null;
     return (style) => WidgetSpan(
       alignment: PlaceholderAlignment.middle,
-      // one-look: a tap on a picture of the mail; it is content, not a button.
-      child: GestureDetector(
+      child: AppPhoto(
         onTap: onTap,
         child: MailPicture(
           picture: picture,
@@ -113,7 +112,7 @@ class _MessageBodyState extends State<MessageBody> {
 
   // The label of a link can lie, so the real address is shown first.
   Future<void> _open(Uri link) async {
-    final messenger = ScaffoldMessenger.of(context);
+    final screen = Navigator.of(context).context;
     final go = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -132,9 +131,8 @@ class _MessageBodyState extends State<MessageBody> {
       ),
     );
     if (go != true || await widget.openLink(link)) return;
-    messenger.showSnackBar(
-      const SnackBar(content: Text('No app on this device opens this link.')),
-    );
+    if (!screen.mounted) return;
+    showError(screen, 'No app on this device opens this link.');
   }
 
   @override

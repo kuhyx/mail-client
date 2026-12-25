@@ -61,7 +61,8 @@ class _ComposePageState extends State<ComposePage> {
     // A file still being read would be left behind.
     if (_sending || _attaching) return;
     final navigator = Navigator.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    // Outlives this page, to say that the mail is gone.
+    final screen = navigator.context;
     setState(() {
       _sending = true;
       _problem = null;
@@ -81,7 +82,7 @@ class _ComposePageState extends State<ComposePage> {
         ),
       );
       navigator.pop();
-      messenger.showSnackBar(const SnackBar(content: Text('Sent.')));
+      if (screen.mounted) showToast(screen, 'Sent.');
     } on Object catch (error) {
       if (!mounted) return;
       setState(() {

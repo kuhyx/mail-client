@@ -209,8 +209,8 @@ class _PdfPagesState extends State<_PdfPages> {
       key: ValueKey(page),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1000),
-        // one-look: a tap on the drawn page zooms it; it is not a button.
-        child: GestureDetector(
+        child: AppTap(
+          label: 'Page ${page + 1}',
           onTap: () => _zoom(page),
           child: _PdfPage(
             widget.bytes,

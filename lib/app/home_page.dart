@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:design_system/design_system.dart';
 import 'package:mail_client/app/add_account_page.dart';
 import 'package:mail_client/app/compose_page.dart';
 import 'package:mail_client/app/mailbox_model.dart';
@@ -63,7 +64,6 @@ class _HomePageState extends State<HomePage> {
   });
 
   Future<void> _move(List<MailSummary> lines, Place place) async {
-    final messenger = ScaffoldMessenger.of(context);
     final keys = {for (final line in lines) line.key};
     setState(() {
       _picked.removeAll(keys);
@@ -72,31 +72,23 @@ class _HomePageState extends State<HomePage> {
     final (:count, :problem, :undo) = await _model.move(lines, place);
     final what = count == 1 ? 'Message' : '$count messages';
     final where = place == Place.trash ? 'moved to the trash' : 'archived';
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text([if (count > 0) '$what $where.', ?problem].join(' ')),
-          duration: const Duration(seconds: 8),
-          persist: false,
-          action: undo == null
-              ? null
-              : SnackBarAction(
-                  label: 'Undo',
-                  onPressed: () => _undo(messenger, undo),
-                ),
-        ),
-      );
+    if (!mounted) return;
+    final news = [if (count > 0) '$what $where.', ?problem].join(' ');
+    final action = undo == null
+        ? null
+        : (label: 'Undo', onPressed: () => unawaited(_undo(undo)));
+    if (problem == null) {
+      showToast(context, news, action: action);
+    } else {
+      showError(context, news, action: action);
+    }
   }
 
-  Future<void> _undo(
-    ScaffoldMessengerState messenger,
-    Future<void> Function() undo,
-  ) async {
+  Future<void> _undo(Future<void> Function() undo) async {
     try {
       await undo();
     } on Object catch (error) {
-      messenger.showSnackBar(SnackBar(content: Text(problemText(error))));
+      if (mounted) showError(context, problemText(error));
     }
   }
 
