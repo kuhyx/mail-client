@@ -11,6 +11,9 @@ class ColumnWish {
   /// All of its content on one line.
   double most = 0;
 
+  /// What its pictures need to keep their size.
+  double kept = 0;
+
   /// The width the sender wrote down, in pixels.
   double? pixels;
 
@@ -37,6 +40,24 @@ double tableWidth(List<ColumnWish> wishes, double room) {
 
 /// Shares [width] out among [wishes].
 List<double> columnWidths(List<ColumnWish> wishes, double width) {
+  final widths = _shared(wishes, width);
+  // A picture that can be whole in this table gets what other columns have to
+  // spare; one that cannot stays inside its own column.
+  final whole = [for (final wish in wishes) max(wish.least, wish.kept)];
+  if (_sum(whole) > width) return widths;
+  final lack = [
+    for (final (i, had) in widths.indexed) max<double>(0, whole[i] - had),
+  ];
+  final spare = [
+    for (final (i, had) in widths.indexed) max<double>(0, had - wishes[i].most),
+  ];
+  final moved = min(_sum(lack), _sum(spare));
+  final more = _spread(lack, moved);
+  final less = _spread(spare, moved);
+  return [for (final (i, had) in widths.indexed) had + more[i] - less[i]];
+}
+
+List<double> _shared(List<ColumnWish> wishes, double width) {
   // Each step gives more to some columns; the table ends up between two steps.
   final steps = [
     [for (final wish in wishes) wish.least],

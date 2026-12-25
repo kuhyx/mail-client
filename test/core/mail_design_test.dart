@@ -46,6 +46,14 @@ p:hover { color: black }
     expect(page.querySelector('style'), isNull);
   });
 
+  test('says normal letters the way the drawing understands it', () {
+    final page = design('''
+<table><tr><th><p id="thin" style="font-weight:Normal">1</p>
+<p id="bold" style="font-weight:bold">2</p></th></tr></table>''');
+    expect(look(page, 'thin')['font-weight'], '400');
+    expect(look(page, 'bold')['font-weight'], 'bold');
+  });
+
   test('takes the rules for the width of the page', () {
     const html = '''
 <style>

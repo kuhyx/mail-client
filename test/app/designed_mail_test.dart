@@ -82,6 +82,18 @@ void main() {
     expect(find.byKey(const ValueKey('speck')), findsNothing);
   });
 
+  testWidgets('shows a logo beside empty columns whole', (tester) async {
+    await show(tester, '''
+<table width="100%" cellpadding="0" cellspacing="0"><tr>
+<th width="25%"><table cellpadding="0" cellspacing="0"><tr>
+<td style="padding: 0 5px"><img src="cid:a" alt="logo" width="202" height="24"></td>
+</tr></table></th>
+<th width="25%"><table width="100%"><tr><td></td></tr></table></th>
+<th width="50%">Hi</th></tr></table>''');
+    expect(picture(tester, 'logo').size, const Size(202, 24));
+    expect(text(tester, 'Hi').right, lessThanOrEqualTo(408));
+  });
+
   testWidgets('a picture stands on the line of the text', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(

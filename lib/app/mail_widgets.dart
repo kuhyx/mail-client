@@ -196,13 +196,17 @@ class PictureSize extends SingleChildRenderObjectWidget {
         ..markNeedsLayout();
 }
 
-class _RenderPicture extends RenderProxyBox {
+class _RenderPicture extends RenderProxyBox implements KeepsWidth {
   new(this.wish);
 
   PictureSize wish;
 
   // Pictures up to this size are signs, not to be made smaller.
   static const double _sign = 64;
+
+  @override
+  double get keptWidth =>
+      wish.share != null ? 0 : min(wish.most, wish.width ?? 0);
 
   @override
   double computeMaxIntrinsicWidth(double height) => min(

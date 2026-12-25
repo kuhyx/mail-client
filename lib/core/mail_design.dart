@@ -54,6 +54,10 @@ String designOf(MailMessage message, {required double width}) {
     picture.attributes.remove('title');
   }
   for (final MapEntry(key: element, value: look) in looks.entries) {
+    // The package that draws it only knows the number.
+    if (look['font-weight']?.toLowerCase() == 'normal') {
+      look['font-weight'] = '400';
+    }
     element.attributes['style'] = [
       for (final MapEntry(:key, :value) in look.entries) '$key: $value',
     ].join('; ');

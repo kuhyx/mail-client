@@ -1,12 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mail_client/core/table_columns.dart';
 
-ColumnWish wish(double least, double most, {double? pixels, double? share}) =>
-    ColumnWish()
-      ..least = least
-      ..most = most
-      ..pixels = pixels
-      ..share = share;
+ColumnWish wish(
+  double least,
+  double most, {
+  double? pixels,
+  double? share,
+  double kept = 0,
+}) => ColumnWish()
+  ..least = least
+  ..kept = kept
+  ..most = most
+  ..pixels = pixels
+  ..share = share;
 
 void main() {
   test('gives columns what the sender wrote down', () {
@@ -35,6 +41,26 @@ void main() {
       [40, 60],
     );
     expect(columnWidths([wish(0, 0, share: 0)], 50), [50]);
+  });
+
+  test('keeps a picture whole when other columns have room to spare', () {
+    final logo = wish(64, 160, share: 0.25, kept: 160);
+    final empty = wish(0, 0, share: 0.25);
+    expect(columnWidths([logo, empty, wish(40, 100, share: 0.5)], 400), [
+      160,
+      70,
+      170,
+    ]);
+    // A text that needs its room keeps it, and the picture gets smaller.
+    final text = wish(40, 900, share: 0.75);
+    expect(columnWidths([logo, text], 400), [100, 300]);
+    // Some room is better than none.
+    final short = wish(40, 260, share: 0.75);
+    expect(columnWidths([logo, short], 400), [140, 260]);
+    // A banner that is wider than the table leaves the edges alone.
+    final edge = wish(0, 0, share: 0.1);
+    final banner = wish(64, 560, share: 0.8, kept: 560);
+    expect(columnWidths([edge, banner, edge], 400), [40, 320, 40]);
   });
 
   test('stays inside the table when even the words do not fit', () {

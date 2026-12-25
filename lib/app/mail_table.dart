@@ -4,6 +4,21 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mail_client/core/table_columns.dart';
 
+/// What does not get smaller while a [MailTable] has room to spare.
+abstract interface class KeepsWidth {
+  /// The width that keeps it whole, or 0.
+  double get keptWidth;
+}
+
+double _kept(RenderObject box) {
+  if (box is KeepsWidth) return (box as KeepsWidth).keptWidth;
+  var kept = 0.0;
+  box.visitChildren((child) => kept = max(kept, _kept(child)));
+  return kept > 0 && box is RenderPadding
+      ? kept + box.padding.horizontal
+      : kept;
+}
+
 /// Where a cell of a [MailTable] is and how large the sender wants it.
 class MailCell extends ParentDataWidget<_Place> {
   /// Puts [child] at [row] and [column].
@@ -88,7 +103,8 @@ typedef _Grid = ({List<double> columns, List<double> rows, Size size});
 class _RenderTable extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _Place>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _Place> {
+        RenderBoxContainerDefaultsMixin<RenderBox, _Place>
+    implements KeepsWidth {
   new(this.spacing, this.width);
 
   double spacing;
@@ -122,6 +138,7 @@ class _RenderTable extends RenderBox
         wish
           ..least = max(wish.least, least)
           ..most = max(wish.most, most)
+          ..kept = max(wish.kept, _kept(child))
           ..pixels = _larger(wish.pixels, cell.pixels)
           ..share = _larger(wish.share, cell.share);
         continue;
@@ -171,6 +188,16 @@ class _RenderTable extends RenderBox
   double _span(List<double> parts, int first, int count) =>
       parts.skip(first).take(count).fold<double>(0, (sum, part) => sum + part) +
       spacing * (count - 1);
+
+  @override
+  double get keptWidth {
+    final wishes = _wishes();
+    if (wishes.every((wish) => wish.kept == 0)) return 0;
+    return wishes.fold(
+      spacing * (wishes.length + 1),
+      (sum, wish) => sum + max(wish.least, wish.kept),
+    );
+  }
 
   @override
   double computeMinIntrinsicWidth(double height) {
