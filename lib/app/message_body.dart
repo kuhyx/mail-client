@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:design_system/design_system.dart';
 import 'package:flutter/gestures.dart';
+import 'package:html/dom.dart' as dom;
+import 'package:mail_client/app/designed_mail.dart';
 import 'package:mail_client/app/message_files.dart';
 import 'package:mail_client/core/body_text.dart';
 import 'package:material_ui/material_ui.dart';
@@ -44,20 +46,14 @@ class _MessageBodyState extends State<MessageBody> {
     style: TextStyle(fontSize: AppTextSize.body / 2),
   );
 
-  late final List<InlineSpan Function(TextStyle link)> _spans;
+  late final List<InlineSpan Function(TextStyle link)> _spans = [
+    for (final part in widget.files.parts)
+      if (part.picture case final picture?)
+        _picture(part, picture)
+      else
+        _text(part),
+  ];
   final _recognizers = <TapGestureRecognizer>[];
-
-  @override
-  void initState() {
-    super.initState();
-    _spans = [
-      for (final part in widget.files.parts)
-        if (part.picture case final picture?)
-          _picture(part, picture)
-        else
-          _text(part),
-    ];
-  }
 
   InlineSpan Function(TextStyle) _text(TextPart part) {
     final link = part.link;
@@ -81,24 +77,40 @@ class _MessageBodyState extends State<MessageBody> {
 
   InlineSpan Function(TextStyle) _picture(TextPart part, Picture picture) {
     final link = part.link;
-    final index = widget.files.indexOf(picture);
-    final bytes = widget.files.pictureBytes(picture);
-    final onTap = link != null
-        ? () => unawaited(_open(link))
-        : index != null
-        ? () => widget.onOpenFile(index)
-        : null;
     return (style) => WidgetSpan(
       alignment: PlaceholderAlignment.middle,
-      child: AppPhoto(
-        onTap: onTap,
-        child: MailPicture(
-          picture: picture,
-          bytes: bytes,
-          standIn: Text(part.text, style: link == null ? null : style),
-          label: part.text,
-        ),
+      child: MailPicture(
+        picture: picture,
+        bytes: widget.files.pictureBytes(picture),
+        standIn: Text(part.text, style: link == null ? null : style),
+        label: part.text,
+        onTap: _tapOn(picture, link),
       ),
+    );
+  }
+
+  VoidCallback? _tapOn(Picture picture, Uri? link) {
+    if (link != null) return () => unawaited(_open(link));
+    final index = widget.files.indexOf(picture);
+    return index == null ? null : () => widget.onOpenFile(index);
+  }
+
+  Widget _designedPicture(dom.Element img, TextStyle style) {
+    final label = img.attributes['alt']?.trim() ?? '';
+    final standIn = Text(label, style: style);
+    final picture = pictureOf(img);
+    if (picture == null) return standIn;
+    dom.Element? around = img;
+    while (around != null && around.localName != 'a') {
+      around = around.parent;
+    }
+    return MailPicture(
+      picture: picture,
+      bytes: widget.files.pictureBytes(picture),
+      standIn: standIn,
+      label: label,
+      onTap: _tapOn(picture, linkOf(around?.attributes['href'])),
+      designed: true,
     );
   }
 
@@ -137,6 +149,22 @@ class _MessageBodyState extends State<MessageBody> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.files.designed) {
+      return DesignedMail(
+        message: widget.files.message,
+        picture: _designedPicture,
+        onLink: (address) {
+          if (linkOf(address) case final link?) unawaited(_open(link));
+        },
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+      child: _words(context),
+    );
+  }
+
+  Widget _words(BuildContext context) {
     if (_spans.isEmpty) return const Text('(empty message)');
     final link = TextStyle(
       color: Theme.of(context).colorScheme.primary,
@@ -160,6 +188,8 @@ class MailPicture extends StatelessWidget {
     required this.bytes,
     required this.standIn,
     required this.label,
+    this.onTap,
+    this.designed = false,
     super.key,
   });
 
@@ -175,18 +205,27 @@ class MailPicture extends StatelessWidget {
   /// What the picture says, for those who cannot see it.
   final String label;
 
+  /// What a tap does; by default it shows the picture as holding it does: as
+  /// large as the screen.
+  final VoidCallback? onTap;
+
+  /// Whether the size, the corners and what is behind it are the design's.
+  final bool designed;
+
   @override
   Widget build(BuildContext context) => FutureBuilder(
     future: bytes,
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done ||
           snapshot.hasError) {
-        return standIn;
+        return onTap == null ? standIn : AppTap(onTap: onTap, child: standIn);
       }
       final bytes = snapshot.data;
       if (bytes == null) return const SizedBox.shrink();
+      final background = Color(picture.background);
+      void show() => unawaited(showPicture(context, bytes, background));
       final Picture(:width, :height) = picture;
-      final fixed = width != null && height != null;
+      final fixed = designed || (width != null && height != null);
       final image = Image.memory(
         bytes,
         // A photo takes 50 MB and more in its full size.
@@ -197,18 +236,42 @@ class MailPicture extends StatelessWidget {
         semanticLabel: label,
         errorBuilder: (_, _, _) => standIn,
       );
-      return ColoredBox(
-        color: Color(picture.background),
-        child: fixed
-            ? SizedBox(
-                width: width,
-                child: AspectRatio(aspectRatio: width / height, child: image),
-              )
-            : image,
+      if (designed) {
+        return AppTap(onTap: onTap ?? show, onLongPress: show, child: image);
+      }
+      return AppPhoto(
+        onTap: onTap ?? show,
+        onLongPress: show,
+        child: ColoredBox(
+          color: background,
+          child: width != null && height != null
+              ? SizedBox(
+                  width: width,
+                  child: AspectRatio(aspectRatio: width / height, child: image),
+                )
+              : image,
+        ),
       );
     },
   );
 }
+
+/// Shows a picture as large as the screen. The room around it lets a camera
+/// find the edge of a code.
+Future<void> showPicture(
+  BuildContext context,
+  Uint8List bytes, [
+  Color background = Colors.white,
+]) => showPhoto(
+  context,
+  child: ColoredBox(
+    color: background,
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Image.memory(bytes),
+    ),
+  ),
+);
 
 /// How many pixels fit across the window.
 int screenPixels(BuildContext context) =>

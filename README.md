@@ -9,8 +9,11 @@ save files, archive and delete mail, in the app or from the command line.
 - Gmail works over IMAP and SMTP with an app password.
 - Proton Mail works directly, without Proton Bridge: the app signs in to
   Proton's servers and decrypts your mail on your device.
-- HTML mail is shown as text with links and pictures. A link shows its real
-  address before it opens.
+- A mail with a layout, such as a ticket or a newsletter, looks the way its
+  sender designed it, on a white sheet. Any other HTML mail is shown as text
+  with links and pictures. A link shows its real address before it opens.
+- Hold a picture to see it as large as the screen, for example the QR code of a
+  ticket.
 - Pictures that lie on a web server are loaded when you open the message, so the
   sender can find out that you opened it. Pictures of 1 or 2 pixels, which
   only serve that purpose, are not shown; they are not loaded either when the

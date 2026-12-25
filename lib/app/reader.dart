@@ -238,39 +238,53 @@ class _ReaderState extends State<Reader> {
     // cover the last lines.
     final end = widget.beside ? 88 : MediaQuery.paddingOf(context).bottom;
     return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(8, 0, 8, 8.0 + end),
+      padding: EdgeInsets.only(bottom: 8.0 + end),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.xs,
         children: [
-          SelectableText(
-            subject.isEmpty ? '(no subject)' : subject,
-            style: const TextStyle(
-              fontSize: AppTextSize.body,
-              fontWeight: FontWeight.w700,
-              height: 1.25,
+          _inset([
+            SelectableText(
+              subject.isEmpty ? '(no subject)' : subject,
+              style: const TextStyle(
+                fontSize: AppTextSize.body,
+                fontWeight: FontWeight.w700,
+                height: 1.25,
+              ),
             ),
-          ),
-          if (_details) _people(files.message),
+            if (_details) _people(files.message),
+          ]),
+          // From edge to edge: a design needs all the width there is.
           MessageBody(
             files: files,
             openLink: widget.openLink,
             onOpenFile: (index) => _show(files, index, FileKind.picture),
           ),
-          if (files.rest.isNotEmpty) _buttons(files),
-          if (_busy) const LinearProgressIndicator(),
-          for (final (index, file) in files.rest)
-            if (kindOf(file) case final kind? when file.size <= _mostUnasked)
-              FilePreview(
-                name: safeFileName(file.name),
-                kind: kind,
-                file: _previews[index] ??= files.later(index),
-                onOpen: () => _show(files, index, kind),
-              ),
+          _inset([
+            if (files.rest.isNotEmpty) _buttons(files),
+            if (_busy) const LinearProgressIndicator(),
+            for (final (index, file) in files.rest)
+              if (kindOf(file) case final kind? when file.size <= _mostUnasked)
+                FilePreview(
+                  name: safeFileName(file.name),
+                  kind: kind,
+                  file: _previews[index] ??= files.later(index),
+                  onOpen: () => _show(files, index, kind),
+                ),
+          ]),
         ],
       ),
     );
   }
+
+  Widget _inset(List<Widget> children) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.xs,
+      children: children,
+    ),
+  );
 
   Widget _people(MailMessage message) {
     final line = message.summary;

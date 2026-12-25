@@ -3,9 +3,11 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:design_system/design_system.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:mail_client/app/designed_mail.dart';
 import 'package:mail_client/app/file_view.dart';
 import 'package:mail_client/app/home_page.dart';
 import 'package:mail_client/app/message_body.dart';
@@ -160,8 +162,11 @@ void main() {
     await tap(tester, picture('Shop'));
     expect(find.text('https://a.pl/'), findsOneWidget);
     await tap(tester, find.text('Cancel'));
+    // Without a link or a file it is shown large.
     await tap(tester, picture('Wide'));
     expect(find.byType(FilePage), findsNothing);
+    expect(find.byType(AppPhotoViewer), findsOneWidget);
+    await tap(tester, find.byTooltip('Close'));
 
     final picker = FakePicker();
     await tap(tester, picture('Logo'));
@@ -169,6 +174,98 @@ void main() {
     await tap(tester, find.byTooltip('Save'));
     expect(picker.saved.single.bytes, photo);
     expect(backend.fetched, [0]);
+  });
+
+  // Holds [what] and gives the size of the picture that opens.
+  Future<Size> hold(WidgetTester tester, Finder what) async {
+    await tester.ensureVisible(what);
+    await tester.longPress(what);
+    await settle(tester);
+    final large = find.descendant(
+      of: find.byType(AppPhotoViewer),
+      matching: find.byType(Image),
+    );
+    final size = tester.getRect(large).size;
+    await tap(tester, find.byTooltip('Close'));
+    expect(large, findsNothing);
+    return size;
+  }
+
+  testWidgets('a held picture fills the screen', (tester) async {
+    mail(
+      '<a href="https://a.pl/"><img src="https://x.pl/qr.png" alt="QR"></a>',
+      [(const Attachment('photo.png', type: 'image/png'), photo)],
+    );
+    web['https://x.pl/qr.png'] = photo;
+    await online(() => open(tester));
+    // 80 px and the room around them are as wide as the screen.
+    final whole = moreOrLessEquals(400 * 80 / 112);
+    expect((await hold(tester, picture('QR'))).width, whole);
+    expect(
+      (await hold(
+        tester,
+        find.descendant(
+          of: find.byType(FilePreview),
+          matching: find.byType(Image),
+        ),
+      )).width,
+      whole,
+    );
+    expect(find.text('https://a.pl/'), findsNothing);
+  });
+
+  testWidgets('shows a design with its pictures', (tester) async {
+    mail(
+      '''
+<table width="100%"><tr>
+<td><img src="cid:qr" width="50" height="50" alt="QR"></td>
+<td><a href="https://a.pl/"><img src="https://x.pl/shop.png" alt="Shop"></a>
+</td>
+<td><img src="https://x.pl/star.png" alt="Star"></td>
+</tr><tr>
+<td><img src="https://x.pl/speck.png" width="1" height="1" alt="Speck"></td>
+<td><img alt="Nothing"><img src="file:///a.png" alt="Mine"><img src="https://x.pl/gone.png" alt="Gone"></td>
+<td><a href="https://b.pl/">Rules</a> <a href="javascript:x()">Trick</a></td>
+</tr></table>''',
+      [(const Attachment('qr.png', type: 'image/png', contentId: 'qr'), photo)],
+    );
+    web['https://x.pl/shop.png'] = photo;
+    web['https://x.pl/star.png'] = photo;
+    await online(() => open(tester));
+
+    expect(find.byType(DesignedMail), findsOneWidget);
+    expect(tester.getSize(image('QR')), const Size(50, 50));
+    // The mail says nothing about this one.
+    expect(tester.getSize(image('Shop')), const Size(80, 40));
+    expect(find.textContaining('Nothing', findRichText: true), findsOneWidget);
+    expect(find.text('Mine'), findsOneWidget);
+    expect(find.text('Gone'), findsOneWidget);
+    // Nobody hears of the pixel.
+    expect(asked, [
+      'https://x.pl/shop.png',
+      'https://x.pl/star.png',
+      'https://x.pl/gone.png',
+    ]);
+
+    await hold(tester, picture('QR'));
+    await hold(tester, picture('Shop'));
+    await tap(tester, picture('Shop'));
+    expect(find.text('https://a.pl/'), findsOneWidget);
+    await tap(tester, find.text('Cancel'));
+    await tap(tester, picture('Star'));
+    expect(find.byType(AppPhotoViewer), findsOneWidget);
+    await tap(tester, find.byTooltip('Close'));
+
+    await tester.tapOnText(find.textRange.ofSubstring('Trick'));
+    await settle(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    await tester.tapOnText(find.textRange.ofSubstring('Rules'));
+    await settle(tester);
+    expect(find.text('https://b.pl/'), findsOneWidget);
+    await tap(tester, find.text('Cancel'));
+
+    await tap(tester, picture('QR'));
+    expect(find.byType(FilePage), findsOneWidget);
   });
 
   testWidgets('falls back to the words when a picture is broken', (

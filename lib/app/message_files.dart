@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:http/http.dart' as http;
 import 'package:mail_client/core/body_text.dart';
+import 'package:mail_client/core/mail_design.dart';
 import 'package:mail_client/core/models.dart';
 
 /// An open message, its files and the pictures in its text.
@@ -19,9 +20,13 @@ class MessageFiles {
 
   final Future<AttachedFile> Function(int index) _fetch;
   final _files = <int, Future<AttachedFile>>{};
+  final _pictures = <Uri, Future<Uint8List?>>{};
   final _web = http.Client();
   Future<void> _queue = Future.value();
   bool _closed = false;
+
+  /// Whether the sender laid the message out, not just wrote it.
+  late final bool designed = hasDesign(message);
 
   /// The body, with pictures.
   late final List<TextPart> parts = screenParts(message);
@@ -75,7 +80,10 @@ class MessageFiles {
   }
 
   /// The content of [picture], or null when there is nothing to see in it.
-  Future<Uint8List?> pictureBytes(Picture picture) async {
+  Future<Uint8List?> pictureBytes(Picture picture) =>
+      _pictures[picture.source] ??= _pictureBytes(picture);
+
+  Future<Uint8List?> _pictureBytes(Picture picture) async {
     final source = picture.source;
     final index = indexOf(picture);
     final bytes = switch (source.scheme) {

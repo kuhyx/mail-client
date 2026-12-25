@@ -105,7 +105,7 @@ const _lines = {
 };
 final _hidden = RegExp(r'display\s*:\s*none');
 
-void _walk(Node node, _Writer writer, Uri? link, [int background = _white]) {
+void _walk(Node node, _Writer writer, Uri? link) {
   if (node is Text) {
     writer.write(node.text, link);
     return;
@@ -115,9 +115,8 @@ void _walk(Node node, _Writer writer, Uri? link, [int background = _white]) {
   if (_ignored.contains(name)) return;
   if (_hidden.hasMatch(node.attributes['style'] ?? '')) return;
   if (name == 'br') return writer.newLine();
-  final behind = _background(node) ?? background;
   if (name == 'img' && writer.pictures) {
-    final picture = _picture(node, behind);
+    final picture = pictureOf(node);
     if (picture != null) {
       writer.show(picture, node.attributes['alt']?.trim() ?? '', link);
     }
@@ -134,10 +133,10 @@ void _walk(Node node, _Writer writer, Uri? link, [int background = _white]) {
         ..newLine();
     }
   } else {
-    final target = name == 'a' ? _target(node) : link;
+    final target = name == 'a' ? linkOf(node.attributes['href']) : link;
     final before = writer.parts.length;
     for (final child in node.nodes) {
-      _walk(child, writer, target, behind);
+      _walk(child, writer, target);
     }
     // A linked picture would vanish together with its link.
     if (name == 'a' && target != null && writer.parts.length == before) {
@@ -149,13 +148,15 @@ void _walk(Node node, _Writer writer, Uri? link, [int background = _white]) {
   writer.gap(gap);
 }
 
-Uri? _target(Element anchor) {
-  final link = Uri.tryParse(anchor.attributes['href']?.trim() ?? '');
+/// The page behind [href], or null when it is not for a browser or a mail app.
+Uri? linkOf(String? href) {
+  final link = Uri.tryParse(href?.trim() ?? '');
   const allowed = {'http', 'https', 'mailto'};
   return link != null && allowed.contains(link.scheme) ? link : null;
 }
 
-Picture? _picture(Element img, int background) {
+/// The picture in [img], or null when there is nothing to see in it.
+Picture? pictureOf(Element img) {
   final source = Uri.tryParse(img.attributes['src']?.trim() ?? '');
   const allowed = {'cid', 'data', 'http', 'https'};
   if (source == null || !allowed.contains(source.scheme)) return null;
@@ -163,11 +164,17 @@ Picture? _picture(Element img, int background) {
   final height = _pixels(img, 'height');
   // These only tell the sender that the message was opened, or make room.
   if ((width ?? 9) <= 2 || (height ?? 9) <= 2) return null;
+  Element? behind = img;
+  int? background;
+  while (behind != null && background == null) {
+    background = _background(behind);
+    behind = behind.parent;
+  }
   return Picture(
     source.scheme == 'http' ? source.replace(scheme: 'https') : source,
     width: width,
     height: height,
-    background: background,
+    background: background ?? _white,
   );
 }
 

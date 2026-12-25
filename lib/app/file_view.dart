@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -111,12 +112,16 @@ class FilePreview extends StatelessWidget {
           child: _Loaded(
             file: file,
             builder: (bytes) => switch (kind) {
-              FileKind.picture => ColoredBox(
-                color: Colors.white,
-                child: Image.memory(
-                  bytes,
-                  cacheWidth: screenPixels(context),
-                  errorBuilder: _broken,
+              FileKind.picture => AppTap(
+                onTap: onOpen,
+                onLongPress: () => unawaited(showPicture(context, bytes)),
+                child: ColoredBox(
+                  color: Colors.white,
+                  child: Image.memory(
+                    bytes,
+                    cacheWidth: screenPixels(context),
+                    errorBuilder: _broken,
+                  ),
                 ),
               ),
               FileKind.pdf => _PdfPage(bytes, 0),

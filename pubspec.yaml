@@ -1,7 +1,7 @@
 name: mail_client
 description: "Read and send Gmail and Proton Mail, on Linux and Android."
 publish_to: 'none'
-version: 0.1.5+6
+version: 0.1.6+7
 
 environment:
   sdk: ^3.14.3
@@ -12,6 +12,8 @@ dependencies:
   # Proton's password hash (bcrypt, $2y$).
   bcrypt: 1.2.2
   crypto: 3.0.7
+  # Reads the style sheets of mails.
+  csslib: 1.0.2
   # OpenPGP in pure Dart: Proton keys and message bodies.
   dart_pg: 2.1.0
   # The shared look: palette, component themes and widgets.
@@ -28,6 +30,8 @@ dependencies:
     sdk: flutter
   # Android keystore. Linux uses secret-tool (libsecret) so the CLI shares it.
   flutter_secure_storage: 11.2.0
+  # Draws designed HTML mails; the tables are our own (mail_table.dart).
+  flutter_widget_from_html_core: 0.18.0
   html: 0.15.8
   http: 1.7.0
   # Flutter 3.50 deprecates package:flutter/material.dart; Material lives here.
