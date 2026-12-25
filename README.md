@@ -16,7 +16,7 @@ save files, archive and delete mail, in the app or from the command line.
   only serve that purpose, are not shown; they are not loaded either when the
   mail states their size.
 - A mail you read fills most of the screen.
-  One slim row at the top holds the name, the time and the keys.
+  One row at the top holds the name, the time and the keys.
   You tap the name to see the "From" and "To" lines.
 - Photos, PDF and text files are shown below the message; tap one to see all of
   it and zoom in. Files above 10 MB on Proton wait until you press "Open". Any

@@ -123,17 +123,17 @@ void main() {
     tester.view.padding = const FakeViewPadding(top: 50, bottom: 20);
     await tap(tester, 'Subject 1');
 
-    // Below the status bar: one slim row, then the subject, then the mail.
+    // Below the status bar: one row, then the subject, then the mail.
     final body = tester.getRect(find.byType(MessageBody));
-    expect(tester.getRect(find.byType(AppBar)).bottom, 90);
-    expect(tester.getRect(find.text('Subject 1')).top, 90);
-    expect(body.top, 114);
+    expect(tester.getRect(find.byType(AppBar)).bottom, 106);
+    expect(tester.getRect(find.text('Subject 1')).top, 106);
+    expect(body.top, 130);
     expect((body.left, body.right), (8, 392));
     expect(find.byType(Divider), findsNothing);
     // Three lines of 20 and two gaps of half a line.
     expect(body.height, 80);
     // The files come after the text.
-    expect(tester.getRect(find.text('Save bill.zip')).top, greaterThan(194));
+    expect(tester.getRect(find.text('Save bill.zip')).top, greaterThan(210));
 
     // Sender and time stand in the bar; a tap shows the rest.
     expect(find.textContaining('Ann · '), findsOneWidget);
@@ -158,7 +158,7 @@ void main() {
     await start(tester, width: 320);
     await tap(tester, 'Subject 1');
     expect(find.byTooltip('Reply all'), findsOneWidget);
-    expect(tester.getSize(find.byType(AppBar)).height, 40);
+    expect(tester.getSize(find.byType(AppBar)).height, 56);
     expect(tester.takeException(), isNull);
   });
 

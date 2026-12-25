@@ -17,9 +17,6 @@ import 'package:material_ui/material_ui.dart';
 // Larger files wait until the user asks for them.
 const _mostUnasked = 10000000;
 
-// Lower than other bars: every line counts for the mail.
-const double _barHeight = 40;
-
 /// One message.
 class Reader extends StatefulWidget {
   /// Fetches the message behind [line].
@@ -145,7 +142,7 @@ class _ReaderState extends State<Reader> {
     ],
   );
 
-  // One slim row for all that is not the mail. Its buttons are as wide as
+  // One row for all that is not the mail. Its buttons are as wide as
   // everywhere, so they stay easy to hit. [message] is null until it is there.
   Widget _bar(MailMessage? message) {
     VoidCallback? once(void Function(MailMessage message) act) =>
@@ -154,7 +151,6 @@ class _ReaderState extends State<Reader> {
     return AppBar(
       primary: !widget.beside,
       automaticallyImplyLeading: !widget.beside,
-      toolbarHeight: _barHeight,
       leadingWidth: AppButtonSize.normal,
       titleSpacing: widget.beside ? AppSpacing.sm : 0,
       title: _sender(message),
@@ -291,23 +287,29 @@ class _ReaderState extends State<Reader> {
     );
   }
 
+  // "Open" stays on the line of its "Save", so it is clear whose it is.
   Widget _buttons(MessageFiles files) => Wrap(
     spacing: AppSpacing.sm,
     children: [
-      for (final (index, file) in files.rest) ...[
-        OutlinedButton.icon(
-          style: AppButton.small,
-          onPressed: _busy ? null : () => _save(files, index),
-          icon: const Icon(Icons.attach_file),
-          label: Text('Save ${safeFileName(file.name)}'),
+      for (final (index, file) in files.rest)
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: AppSpacing.sm,
+          children: [
+            Flexible(
+              child: OutlinedButton.icon(
+                onPressed: _busy ? null : () => _save(files, index),
+                icon: const Icon(Icons.attach_file),
+                label: Text('Save ${safeFileName(file.name)}'),
+              ),
+            ),
+            if (kindOf(file) case final kind?)
+              OutlinedButton(
+                onPressed: () => _show(files, index, kind),
+                child: const Text('Open'),
+              ),
+          ],
         ),
-        if (kindOf(file) case final kind?)
-          OutlinedButton(
-            style: AppButton.small,
-            onPressed: () => _show(files, index, kind),
-            child: const Text('Open'),
-          ),
-      ],
     ],
   );
 }
