@@ -155,11 +155,11 @@ class ProtonApi {
             : const Duration(minutes: 1),
       );
     } on TimeoutException {
-      throw const MailException('Proton does not answer.');
+      throw const OfflineException('Proton does not answer.');
     } on http.ClientException {
-      throw const MailException('Proton cannot be reached.');
+      throw const OfflineException('Proton cannot be reached.');
     } on IOException {
-      throw const MailException('Proton cannot be reached.');
+      throw const OfflineException('Proton cannot be reached.');
     }
   }
 
@@ -198,12 +198,18 @@ class ProtonApi {
     if (response.statusCode >= 400 || (code is int && !_ok.contains(code))) {
       final problem =
           'Proton: ${answer['Error'] ?? 'error ${response.statusCode}'}';
-      throw code == _puzzleNotSolved
-          ? PuzzleNotSolvedException(problem)
+      if (code == _puzzleNotSolved) throw PuzzleNotSolvedException(problem);
+      throw _isBusy(response)
+          ? OfflineException(problem)
           : MailException(problem);
     }
     return answer;
   }
+
+  // Not about this request: the same one can work in a while.
+  static bool _isBusy(http.Response response) =>
+      response.statusCode >= 500 ||
+      response.statusCode == HttpStatus.tooManyRequests;
 
   // Refresh tokens work once, so parallel requests share one renewal, and
   // tokens another program renewed first are taken over instead.
@@ -223,7 +229,7 @@ class ProtonApi {
       'RedirectURI': 'https://protonmail.ch',
       'State': 'mail-client',
     }, const {});
-    if (response.statusCode >= 400 && response.statusCode < 500) {
+    if (response.statusCode >= 400 && !_isBusy(response)) {
       throw const MailException(
         'Proton signed this device out. Add the account again.',
       );

@@ -297,6 +297,29 @@ void main() {
     );
   });
 
+  test('a mail can be sent again only when it surely stayed here', () async {
+    const draft = Draft(
+      to: [Address('out@gmail.test')],
+      subject: 'x',
+      body: 'y',
+    );
+    http.Response broken() => throw http.ClientException('x');
+    proton.change['POST /mail/v4/messages'] = (json) {
+      final id = (json['Message'] as Map)['ID'];
+      proton.replace['POST /mail/v4/messages/$id'] = broken;
+    };
+    await expectLater(
+      alice.send(draft),
+      throwsA(
+        isA<MailException>()
+            .having((e) => e, 'type', isNot(isA<OfflineException>()))
+            .having((e) => e.message, 'message', endsWith(lookIntoSent)),
+      ),
+    );
+    proton.replace['POST /mail/v4/messages'] = broken;
+    await expectLater(alice.send(draft), throwsA(isA<OfflineException>()));
+  });
+
   test('stores renewed tokens with the account', () async {
     final accounts = Accounts(MemoryStore());
     await accounts.save(

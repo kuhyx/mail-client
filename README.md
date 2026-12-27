@@ -22,8 +22,14 @@ save files, archive and delete mail, in the app or from the command line.
   One row at the top holds the name, the time and the keys.
   You tap the name to see the "From" and "To" lines.
 - Photos, PDF and text files are shown below the message; tap one to see all of
-  it and zoom in. Files above 10 MB on Proton wait until you press "Open". Any
-  file can be saved.
+  it and zoom in. Large ones wait until you press "Open". Any file can be saved.
+- Without a connection you can read all mail that is in your lists, with its
+  files. The app downloads it as soon as a list is loaded, also over mobile
+  data. Pictures on a web server are only there if you opened the mail before.
+- You can also archive, delete, undo and send without a connection. These
+  changes wait, and the app makes them in the same order once you are online.
+  Press "Show" above the list to see or cancel them. On Android this also works
+  while the app is closed; on Linux the app has to be open.
 - Swipe a message right to archive it, left to delete it. To do this with many
   at once, tick their boxes or "Select all" (all messages loaded so far).
   "Undo" shows for 8 seconds.
@@ -32,7 +38,10 @@ save files, archive and delete mail, in the app or from the command line.
   get something back later.
 - Mail is plain text when sent. There are no drafts, search or notifications.
 - Passwords and tokens are kept in the system keyring on Linux and in the
-  Android keystore. The app talks only to your mail provider and to the web
+  Android keystore. Downloaded mail is not encrypted: it lies in
+  `~/.local/share/mail-client` on Linux, readable only for you, and in the
+  app's private folder on Android. Removing an account deletes its mail there.
+  The app talks only to your mail provider and to the web
   servers that hold the pictures of a message.
 
 This is not an official Proton or Google app. Proton has no public API for

@@ -18,7 +18,13 @@ one JSON command line over the same core. `README.md` says what it can do.
 ## Layout
 
 - `lib/core/`: models, the `MailBackend` interface, account storage, text
-  handling. No Flutter imports, so the command line can use it.
+  handling. No Flutter imports, so the command line can use it. Offline:
+  `mail_store.dart` keeps lists, messages, files and waiting changes on disk
+  (Linux: `~/.local/share/mail-client/mail/<profile>`), `saved_mail.dart` reads
+  from there first and downloads the rest, `changes.dart` are the things a user
+  can do, `outbox.dart` brings them to the servers in order. Only an
+  `OfflineException` makes a change wait; throw it only when the server surely
+  did nothing.
 - `lib/imap/`: Gmail (IMAP and SMTP, package `enough_mail`). `attachments.dart`
   finds and adds the files of a message, also for Proton.
 - `lib/proton/`: Proton's own API. `srp.dart` is the login proof,
@@ -34,7 +40,11 @@ one JSON command line over the same core. `README.md` says what it can do.
 - `scripts/mail_setup.py`: `setup` with less typing, then one real test mail per
   account (tests: `test/scripts/`).
 - `lib/app/` and `lib/main.dart`: the screens. `mailbox_model.dart` holds the
-  state, `home_page.dart` shows one or two panes, `file_dialogs.dart` picks and
+  state (one folder's list: `feed.dart`), `waiting_page.dart` lists what waits
+  for a connection, `waiting_job.dart` with `WaitingJob.kt` finishes it on
+  Android while the app is closed. All of Android shares one Flutter engine
+  (`MailEngine.kt`), because two outboxes could send a mail twice.
+  `home_page.dart` shows one or two panes, `file_dialogs.dart` picks and
   saves files. `reader.dart` shows a message: `message_files.dart` fetches its
   files and pictures once each, `message_body.dart` is the text with pictures in
   it (laid out by `lib/core/body_text.dart`), `file_view.dart` shows a photo, PDF

@@ -1,7 +1,7 @@
 name: mail_client
 description: "Read and send Gmail and Proton Mail, on Linux and Android."
 publish_to: 'none'
-version: 0.1.7+8
+version: 0.1.8+9
 
 environment:
   sdk: ^3.14.3
@@ -36,6 +36,8 @@ dependencies:
   http: 1.7.0
   # Flutter 3.50 deprecates package:flutter/material.dart; Material lives here.
   material_ui: 1.14.0
+  # The app's own folder on Android, where it keeps mail.
+  path_provider: 2.1.7
   # The AES block cipher for attached files; dart_pg uses it too.
   pointycastle: 4.0.0
   # Draws the pages of PDF files.

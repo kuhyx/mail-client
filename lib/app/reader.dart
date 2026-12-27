@@ -76,6 +76,7 @@ class _ReaderState extends State<Reader> {
     return _files = MessageFiles(
       message,
       (index) => widget.model.attachment(widget.line, index),
+      keep: (source, fetch) => widget.model.picture(widget.line, source, fetch),
     );
   }
 

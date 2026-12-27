@@ -8,7 +8,11 @@ import 'package:url_launcher/url_launcher.dart';
 
 void main() => runApp(
   MailApp(
-    services: Services(Accounts(deviceStore()), handover: deviceHandover()),
+    services: Services(
+      Accounts(deviceStore()),
+      handover: deviceHandover(),
+      store: deviceMail(),
+    ),
   ),
 );
 

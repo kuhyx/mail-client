@@ -1,25 +1,23 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:mail_client/app/feed.dart';
 import 'package:mail_client/core/backend.dart';
+import 'package:mail_client/core/changes.dart';
 import 'package:mail_client/core/models.dart';
+import 'package:mail_client/core/outbox.dart';
+import 'package:mail_client/core/saved_mail.dart';
 import 'package:mail_client/core/services.dart';
 
-// What is loaded of one folder of one account.
-class _Feed {
-  new(this.folder);
-
-  final Folder folder;
-  List<MailSummary> lines = [];
-  int pages = 0;
-  bool more = true;
-  Future<void>? loading;
-  String? problem;
-}
-
-/// What came of moving messages: how many moved, what went wrong, and how to
-/// move them back, if the service can.
-typedef Moved = ({int count, String? problem, Future<void> Function()? undo});
+/// What came of moving messages: how many moved, how many will once there is a
+/// connection, what went wrong, and how to move them back, if the service can.
+/// That tells whether they are back; if not, it waits for a connection.
+typedef Moved = ({
+  int count,
+  int waiting,
+  String? problem,
+  Future<bool> Function()? undo,
+});
 
 /// The state behind the screens: accounts and their messages, merged.
 class MailboxModel extends ChangeNotifier {
@@ -29,14 +27,20 @@ class MailboxModel extends ChangeNotifier {
   /// Accounts and ways to open them.
   final Services services;
 
-  final _feeds = <(String, Folder), _Feed>{};
+  final _feeds = <(String, Folder), Feed>{};
   final _backends = <String, MailBackend>{};
+  late final _saved = SavedMail(services.store, _backend);
+  late final _outbox = Outbox(
+    services.store,
+    _backend,
+    onDone: _done,
+    onNews: _changed,
+  );
 
-  // On their way to another place, by [MailSummary.key].
-  final _moving = <(String, String)>{};
+  // Whoever made these is still waiting to hear what came of them.
+  final _watched = <Change>{};
 
-  // Moved away. A list that was on its way at that time
-  // still holds them.
+  // Moved away. A list that was on its way at that time still holds them.
   final _gone = <(String, String)>{};
   Future<void>? _reading;
   bool _closed = false;
@@ -56,12 +60,12 @@ class MailboxModel extends ChangeNotifier {
   /// The one account on screen, or null for all.
   String? only;
 
-  Iterable<(String, _Feed)> get _shown => [
+  Iterable<(String, Feed)> get _shown => [
     for (final account in accounts)
       if (only == null || only == account.email)
         (
           account.email,
-          _feeds.putIfAbsent((account.email, folder), () => _Feed(folder)),
+          _feeds.putIfAbsent((account.email, folder), () => Feed(folder)),
         ),
   ];
 
@@ -72,6 +76,18 @@ class MailboxModel extends ChangeNotifier {
   Map<String, String> get problems => {
     for (final (email, feed) in _shown) email: ?feed.problem,
   };
+
+  /// Whether a server could not be reached, so that saved mail is shown.
+  bool get offline => _shown.any((e) => _outbox.offline.contains(e.$1));
+
+  /// What waits for a connection, or for a decision of the user, oldest first.
+  List<Change> get waiting => [
+    for (final change in _outbox.waiting)
+      if (change is! ReadChange &&
+          !_watched.contains(change) &&
+          (change.problem != null || _outbox.offline.contains(change.account)))
+        change,
+  ];
 
   /// Whether [more] can bring older messages.
   bool get hasMore => _shown.any((e) => e.$2.more && e.$2.lines.isNotEmpty);
@@ -87,12 +103,24 @@ class MailboxModel extends ChangeNotifier {
       final oldest = feed.lines.last.date;
       if (limit == null || oldest.isAfter(limit)) limit = oldest;
     }
+    // The server may not know yet what the user did.
+    final leaving = <(String, String)>{};
+    final read = <(String, String)>{};
+    for (final change in _outbox.waiting) {
+      switch (change) {
+        case MoveChange(leaves: true, problem: null, :final lines):
+          leaving.addAll([for (final line in lines) line.key]);
+        case ReadChange(:final line):
+          read.add(line.key);
+        case _:
+      }
+    }
     return [
       for (final (_, feed) in _shown)
         for (final line in feed.lines)
-          if (!_moving.contains(line.key) &&
+          if (!leaving.contains(line.key) &&
               (limit == null || !line.date.isBefore(limit)))
-            line,
+            if (read.contains(line.key)) line.asRead() else line,
     ]..sort((a, b) => b.date.compareTo(a.date));
   }
 
@@ -110,7 +138,13 @@ class MailboxModel extends ChangeNotifier {
       for (final account in await services.takeHandover()) {
         _forget(account.email);
       }
-      accounts = await services.accounts.load();
+      final found = await services.accounts.load();
+      await Future.wait([for (final account in found) _restore(account.email)]);
+      // The command line removes accounts too.
+      for (final Account(:email) in accounts) {
+        if (found.every((account) => account.email != email)) _drop(email);
+      }
+      accounts = found;
       if (accounts.every((account) => account.email != only)) only = null;
       storeProblem = null;
     } on Object catch (error) {
@@ -120,44 +154,26 @@ class MailboxModel extends ChangeNotifier {
     _changed();
   }
 
+  // Puts back what this device kept of the account [email].
+  Future<void> _restore(String email) async {
+    await _outbox.restore(email);
+    for (final folder in Folder.values) {
+      if (_feeds.containsKey((email, folder))) continue;
+      final kept = await services.store.list(email, folder);
+      _feeds[(email, folder)] = Feed(folder, kept);
+    }
+  }
+
   /// Fetches the newest messages of what is on screen.
-  Future<void> refresh() => _load((email, feed) async {
-    final fresh = await _backend(email).list(feed.folder);
-    final full = fresh.length == pageSize;
-    final ids = {for (final line in fresh) line.id};
-    feed
-      ..more = full && (feed.pages == 0 || feed.more)
-      ..lines = _sorted([
-        ...fresh,
-        if (full)
-          for (final line in feed.lines)
-            if (!ids.contains(line.id) && line.date.isBefore(fresh.last.date))
-              line,
-      ]);
-    // Not simply 1: a message may have been deleted meanwhile.
-    if (feed.pages == 0) feed.pages = feed.lines.length ~/ pageSize;
-  });
+  Future<void> refresh() => _load((feed, fetch) => feed.refresh(fetch));
 
   /// Fetches the next older page of what is on screen.
-  Future<void> more() => _load((email, feed) async {
-    if (!feed.more) return;
-    final older = await _backend(email).list(feed.folder, page: feed.pages);
-    // New mail pushes known messages onto the next page.
-    final ids = {for (final line in feed.lines) line.id};
-    feed
-      ..pages += 1
-      ..more = older.length == pageSize
-      ..lines = _sorted([
-        ...feed.lines,
-        for (final line in older)
-          if (!ids.contains(line.id)) line,
-      ]);
-  });
+  Future<void> more() => _load((feed, fetch) => feed.older(fetch));
 
-  Future<void> _load(Future<void> Function(String, _Feed) fetch) async {
+  Future<void> _load(Future<void> Function(Feed, FetchPage) work) async {
     final waiting = [
       for (final (email, feed) in _shown)
-        if (feed.loading == null) feed.loading = _loadOne(email, feed, fetch),
+        if (feed.loading == null) feed.loading = _loadOne(email, feed, work),
     ];
     _changed();
     await Future.wait(waiting);
@@ -165,12 +181,19 @@ class MailboxModel extends ChangeNotifier {
 
   Future<void> _loadOne(
     String email,
-    _Feed feed,
-    Future<void> Function(String, _Feed) fetch,
+    Feed feed,
+    Future<void> Function(Feed, FetchPage) work,
   ) async {
     try {
-      await fetch(email, feed);
+      await work(feed, (page) => _backend(email).list(feed.folder, page: page));
+      if (_gone.isNotEmpty) feed.lines = _here(feed.lines);
       feed.problem = null;
+      _keep(email, feed);
+      unawaited(_outbox.online(email));
+      unawaited(_saveAll(email));
+    } on OfflineException {
+      feed.problem = null;
+      _outbox.offline.add(email);
     } on Object catch (error) {
       feed.problem = problemText(error);
     }
@@ -180,9 +203,48 @@ class MailboxModel extends ChangeNotifier {
     _changed();
   }
 
-  List<MailSummary> _sorted(List<MailSummary> lines) => lines
-    ..removeWhere((line) => _gone.contains(line.key))
-    ..sort((a, b) => b.date.compareTo(a.date));
+  void _keep(String email, Feed feed) {
+    // Not when the account was removed meanwhile.
+    if (_feeds[(email, feed.folder)] != feed) return;
+    final list = (lines: feed.lines, more: feed.more);
+    unawaited(services.store.keepList(email, feed.folder, list));
+  }
+
+  // Whatever is in a list, or about to leave it, is on this device; nothing
+  // else is.
+  Future<void> _saveAll(String email) async {
+    final lines = [
+      for (final folder in Folder.values) ...?_feeds[(email, folder)]?.lines,
+    ];
+    await _saved.prune(email, lines);
+    await _saved.download(email, lines);
+  }
+
+  /// Tries again what found no connection.
+  Future<void> retry() async {
+    final away = [
+      for (final account in accounts)
+        if (_outbox.offline.contains(account.email)) account.email,
+    ];
+    if (away.isEmpty) return;
+    await Future.wait(away.map(_outbox.drain));
+    await refresh();
+  }
+
+  /// Makes all that waits, as far as there is a connection; whether some of
+  /// it still waits for one.
+  Future<bool> finish() async {
+    await start();
+    await Future.wait([
+      for (final account in accounts) _outbox.drain(account.email),
+    ]);
+    return _outbox.waiting.any((change) => change.problem == null);
+  }
+
+  List<MailSummary> _here(List<MailSummary> lines) => [
+    for (final line in lines)
+      if (!_gone.contains(line.key)) line,
+  ];
 
   // Kept open: a Proton mailbox remembers its unlocked keys.
   MailBackend _backend(String email) => _backends[email] ??= services.open(
@@ -198,27 +260,57 @@ class MailboxModel extends ChangeNotifier {
 
   /// Fetches a whole message and marks it as read.
   Future<MailMessage> open(MailSummary line) async {
-    final message = await _backend(line.account).read(line.id);
-    if (line.unread) unawaited(_markRead(line));
+    final message = await _saved.message(line);
+    // Whether that is noted or not is no reason to bother anybody.
+    if (line.unread) _outbox.add(ReadChange(line)).ignore();
     return message;
   }
 
-  Future<void> _markRead(MailSummary line) async {
+  // The server made [change], so the lists can say so from now on.
+  void _done(Change change) {
+    final feeds = [
+      for (final MapEntry(key: (email, _), value: feed) in _feeds.entries)
+        if (email == change.account) feed,
+    ];
+    switch (change) {
+      case SendChange():
+        return;
+      case ReadChange(:final line):
+        for (final feed in feeds) {
+          feed.lines = [
+            for (final other in feed.lines)
+              if (other.id == line.id) other.asRead() else other,
+          ];
+          _keep(change.account, feed);
+        }
+      case MoveChange(:final lines, leaves: true):
+        _gone.addAll([for (final line in lines) line.key]);
+        for (final feed in feeds) {
+          feed.lines = _here(feed.lines);
+          _keep(change.account, feed);
+        }
+        unawaited(_refetch());
+      case MoveChange(:final lines):
+        _gone.removeAll([for (final line in lines) line.key]);
+        unawaited(_refetch());
+    }
+  }
+
+  // Makes [change] while the user looks on. When it is refused they are told
+  // here and now, with the result, so it need not be kept.
+  Future<String?> _attempt(Change change) async {
+    _watched.add(change);
     try {
-      await _backend(line.account).markRead(line.id);
-    } on Object {
-      return; // It stays bold, and the next opening tries again.
+      await _outbox.add(change);
+      final problem = change.problem;
+      if (problem != null) await _outbox.cancel(change);
+      return problem;
+    } on Object catch (error) {
+      return problemText(error);
+    } finally {
+      _watched.remove(change);
+      _changed();
     }
-    for (final feed in _feeds.values) {
-      feed.lines = [
-        for (final other in feed.lines)
-          if (other.account == line.account && other.id == line.id)
-            other.asRead()
-          else
-            other,
-      ];
-    }
-    _changed();
   }
 
   /// Moves [lines] out of the folder on screen to [place].
@@ -226,60 +318,54 @@ class MailboxModel extends ChangeNotifier {
   /// They leave the list at once, and come back when it fails.
   Future<Moved> move(List<MailSummary> lines, Place place) async {
     final origin = Place.values.byName(folder.name);
-    final keys = {for (final line in lines) line.key};
-    _moving.addAll(keys);
-    _changed();
-    final there = <String, List<String>>{};
-    final problems = <String>[];
-    var count = 0;
-    Future<void> moveOf(String email) async {
-      final ids = [
-        for (final line in lines)
-          if (line.account == email) line.id,
-      ];
-      try {
-        final moved = await _backend(email).move(ids, place);
-        if (moved.isNotEmpty) there[email] = moved;
-        count += ids.length;
-        _gone.addAll([for (final id in ids) (email, id)]);
-      } on Object catch (error) {
-        problems.add(problemText(error));
-      }
-    }
-
-    await Future.wait({for (final line in lines) line.account}.map(moveOf));
-    for (final feed in _feeds.values) {
-      final before = feed.lines.length;
-      feed.lines = _sorted([...feed.lines]);
-      if (feed.lines.length == before) continue;
-      // The rest moves up, so the last page has to be asked for again.
-      feed.pages = feed.lines.length ~/ pageSize;
-    }
-    _moving.removeAll(keys);
-    _changed();
-    unawaited(_refetch());
+    final moves = [
+      for (final email in {for (final line in lines) line.account})
+        MoveChange([
+          for (final line in lines)
+            if (line.account == email) line,
+        ], place),
+    ];
+    final problems = await Future.wait(moves.map(_attempt));
+    final made = [
+      for (final (index, move) in moves.indexed)
+        if (problems[index] == null) move,
+    ];
+    int count({required bool done}) => made
+        .where((move) => move.done == done)
+        .fold(0, (sum, move) => sum + move.lines.length);
     return (
-      count: count,
-      problem: problems.isEmpty ? null : problems.join(' '),
-      undo: there.isEmpty ? null : () => _moveBack(there, origin, keys),
+      count: count(done: true),
+      waiting: count(done: false),
+      problem: _join(problems),
+      undo: made.every((move) => move.done && move.there.isEmpty)
+          ? null
+          : () => _moveBack(made, origin),
     );
   }
 
-  Future<void> _moveBack(
-    Map<String, List<String>> there,
-    Place origin,
-    Set<(String, String)> keys,
-  ) async {
-    try {
-      await Future.wait([
-        for (final MapEntry(key: email, value: ids) in there.entries)
-          _backend(email).move(ids, origin),
-      ]);
-    } finally {
-      _gone.removeAll(keys);
-      await _refetch();
+  static String? _join(List<String?> problems) =>
+      problems.nonNulls.isEmpty ? null : problems.nonNulls.join(' ');
+
+  Future<bool> _moveBack(List<MoveChange> moves, Place origin) async {
+    var back = true;
+    Future<String?> one(MoveChange move) async {
+      if (await _outbox.cancel(move) || move.there.isEmpty) return null;
+      final change = MoveChange.back(move, origin);
+      final problem = await _attempt(change);
+      back = back && change.done;
+      return problem;
     }
+
+    final problem = _join(await Future.wait(moves.map(one)));
+    if (problem != null) throw MailException(problem);
+    return back;
   }
+
+  /// Gives up a change that waits; false when it was too late for that.
+  Future<bool> cancel(Change change) => _outbox.cancel(change);
+
+  /// Makes a change in spite of its problem.
+  Future<void> insist(Change change) => _outbox.retry(change);
 
   // Lists on their way are out of date, and refresh() would settle for them.
   Future<void> _refetch() async {
@@ -289,24 +375,45 @@ class MailboxModel extends ChangeNotifier {
 
   /// Fetches one file of the message [line]; [index] counts its names.
   Future<AttachedFile> attachment(MailSummary line, int index) =>
-      _backend(line.account).attachment(line.id, index);
+      _saved.file(line, index);
 
-  /// Sends [draft] from the account [email].
-  Future<void> send(String email, Draft draft) => _backend(email).send(draft);
+  /// The picture at [source] on the web, which the message [line] shows;
+  /// [fetch] gets it when it is not on this device.
+  Future<Uint8List> picture(
+    MailSummary line,
+    Uri source,
+    Future<Uint8List> Function() fetch,
+  ) => _saved.picture(line, source, fetch);
 
-  /// Takes over an account that was just stored.
-  Future<void> added(Account account) {
-    _forget(account.email);
-    accounts = [...accounts, account];
-    return refresh();
+  /// Sends [draft] from the account [email]; false when it goes out later,
+  /// once there is a connection.
+  Future<bool> send(String email, Draft draft) async {
+    final change = SendChange(email, draft);
+    final problem = await _attempt(change);
+    if (problem != null) throw MailException(problem);
+    return change.done;
   }
 
-  /// Forgets the account [email].
+  /// Takes over an account that was just stored.
+  Future<void> added(Account account) async {
+    _forget(account.email);
+    await _restore(account.email);
+    accounts = [...accounts, account];
+    await refresh();
+  }
+
+  /// Forgets the account [email], also what waits for a connection.
   Future<void> remove(String email) async {
     await services.accounts.remove(email);
-    _forget(email);
+    _drop(email);
     if (only == email) only = null;
     _changed();
+    await _saved.forget(email);
+  }
+
+  void _drop(String email) {
+    _forget(email);
+    _outbox.forget(email);
   }
 
   void _forget(String email) {

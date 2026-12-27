@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:mail_client/core/accounts.dart';
 import 'package:mail_client/core/backend.dart';
+import 'package:mail_client/core/mail_store.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:mail_client/core/services.dart';
 import 'package:mail_client/proton/proton_login.dart';
@@ -146,6 +147,9 @@ class FakeWorld {
   /// The accounts.
   late final Accounts accounts = Accounts(store);
 
+  /// What the device keeps for the time without a connection.
+  MailStore mail = MemoryMailStore();
+
   /// The mailboxes by address.
   final backends = <String, FakeBackend>{};
 
@@ -159,9 +163,17 @@ class FakeWorld {
   /// Accounts that wait to be taken over.
   List<Account> handed = [];
 
-  /// What the app gets.
-  late final Services services = Services(
+  /// Cuts the connection of all accounts, or brings it back.
+  void connect({required bool on}) {
+    for (final backend in backends.values) {
+      backend.failure = on ? null : const OfflineException('No connection.');
+    }
+  }
+
+  /// What the app gets, each time it is started.
+  Services get services => Services(
     accounts,
+    store: mail,
     open: (account) => backends[account.email] ??= FakeBackend(),
     signIn: ({required email, required password, required ask}) =>
         onSignIn(email, password, ask),

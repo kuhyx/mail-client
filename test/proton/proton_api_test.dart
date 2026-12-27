@@ -60,6 +60,10 @@ void main() {
     isA<MailException>().having((e) => '$e', 'message', contains(text)),
   );
 
+  Matcher offline(String text) => throwsA(
+    isA<OfflineException>().having((e) => '$e', 'message', contains(text)),
+  );
+
   test('renews tokens once for parallel requests', () async {
     final late = Completer<void>();
     final proton = api((path) async {
@@ -90,7 +94,9 @@ void main() {
     onRenew = () => jsonAnswer({'Code': 10013, 'Error': 'Invalid'}, 422);
     await expectLater(api().call('GET', '/a'), says('signed this device out'));
     onRenew = () => http.Response('<html>', 503);
-    await expectLater(api().call('GET', '/a'), says('error 503'));
+    await expectLater(api().call('GET', '/a'), offline('error 503'));
+    onRenew = () => jsonAnswer({'Error': 'Too many'}, 429);
+    await expectLater(api().call('GET', '/a'), offline('Too many'));
     expect(keeper.session.access, 'old');
   });
 
@@ -101,7 +107,7 @@ void main() {
       (TimeoutException('x'), 'does not answer'),
     ]) {
       final proton = ProtonApi(client: MockClient((_) async => throw error));
-      await expectLater(proton.call('GET', '/a'), says(text));
+      await expectLater(proton.call('GET', '/a'), offline(text));
     }
   });
 

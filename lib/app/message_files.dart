@@ -7,18 +7,27 @@ import 'package:mail_client/core/body_text.dart';
 import 'package:mail_client/core/mail_design.dart';
 import 'package:mail_client/core/models.dart';
 
+/// Gets the picture at the address from this device, or else with the second
+/// argument.
+typedef KeepPicture = Future<Uint8List> Function(
+  Uri source,
+  Future<Uint8List> Function() fetch,
+);
+
 /// An open message, its files and the pictures in its text.
 ///
 /// Every file is fetched once, however often it is shown or saved.
 class MessageFiles {
   /// The second argument gets the file behind an entry of
-  /// [MailMessage.attachments].
-  new(this.message, this._fetch);
+  /// [MailMessage.attachments]. [_keep] returns a picture on the web, which
+  /// the third argument fetches, and may keep it.
+  new(this.message, this._fetch, {required this._keep});
 
   /// The message.
   final MailMessage message;
 
   final Future<AttachedFile> Function(int index) _fetch;
+  final KeepPicture _keep;
   final _files = <int, Future<AttachedFile>>{};
   final _pictures = <Uri, Future<Uint8List?>>{};
   final _web = http.Client();
@@ -89,7 +98,7 @@ class MessageFiles {
     final bytes = switch (source.scheme) {
       _ when index != null => (await later(index)).bytes,
       'data' => source.data!.contentAsBytes(),
-      'https' => await _web.readBytes(source),
+      'https' => await _keep(source, () => _web.readBytes(source)),
       _ => throw const MailException('This picture did not come along.'),
     };
     // Pixels that report the opening of a mail, or make room in it.

@@ -36,15 +36,27 @@ class ImapBackend implements MailBackend {
     try {
       return await action().timeout(files ? patience * 10 : patience);
     } on em.ImapException catch (error) {
-      throw MailException('${account.email}: ${error.message}');
+      throw _failure(error.message);
     } on em.SmtpException catch (error) {
-      throw MailException('${account.email}: ${error.message}');
+      throw _failure(error.message);
     } on TimeoutException {
-      throw MailException('${account.email}: the server does not answer.');
+      throw OfflineException('${account.email}: the server does not answer.');
     } on IOException {
-      throw MailException('${account.email}: the server cannot be reached.');
+      throw OfflineException('${account.email}: the server cannot be reached.');
     }
   }
+
+  MailException _failure(String? message) => _isLost(message)
+      ? OfflineException('${account.email}: the connection was lost.')
+      : MailException('${account.email}: $message');
+
+  // The package reports a connection that ended like an answer of the server.
+  static bool _isLost(String? message) => _lost.hasMatch(message ?? '');
+  static final _lost = RegExp(
+    '^(connection (lost|error|closed)|unable to send command|timeout|'
+    'client disconnected)',
+    caseSensitive: false,
+  );
 
   Future<T> _imap<T>(
     Future<T> Function(em.ImapClient client) action, {
@@ -64,7 +76,8 @@ class ImapBackend implements MailBackend {
   Future<void> _login(em.ImapClient client) async {
     try {
       await client.login(account.email, account.secrets['password']!);
-    } on em.ImapException {
+    } on em.ImapException catch (error) {
+      if (_isLost(error.message)) rethrow;
       throw MailException(
         '${account.email}: Gmail refused the password. It has to be an app '
         'password from myaccount.google.com/apppasswords.',
@@ -205,21 +218,34 @@ class ImapBackend implements MailBackend {
   });
 
   @override
-  Future<void> send(Draft draft) => _guard(
-    files: draft.attachments.isNotEmpty,
-    () async {
-      final client = em.SmtpClient('localhost');
-      final (host, port) = _server('smtp', 'smtp.gmail.com:465');
-      await client.connectToServer(host, port, isSecure: _secure);
-      try {
-        await client.ehlo();
-        await client.authenticate(account.email, account.secrets['password']!);
-        await client.sendMessage(buildMime(account.email, draft));
-      } finally {
-        await client.disconnect();
-      }
-    },
-  );
+  Future<void> send(Draft draft) async {
+    var leaving = false;
+    var late = false;
+    try {
+      await _guard(files: draft.attachments.isNotEmpty, () async {
+        final client = em.SmtpClient('localhost');
+        final (host, port) = _server('smtp', 'smtp.gmail.com:465');
+        await client.connectToServer(host, port, isSecure: _secure);
+        try {
+          await client.ehlo();
+          await client.authenticate(
+            account.email,
+            account.secrets['password']!,
+          );
+          // Whoever was told that this failed will send it once more.
+          if (late) return;
+          leaving = true;
+          await client.sendMessage(buildMime(account.email, draft));
+        } finally {
+          await client.disconnect();
+        }
+      });
+    } on OfflineException catch (error) {
+      late = true;
+      if (!leaving) rethrow;
+      throw MailException('${error.message} $lookIntoSent');
+    }
+  }
 }
 
 /// The message as it goes over the wire.

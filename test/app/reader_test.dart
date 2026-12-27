@@ -131,8 +131,8 @@ void main() {
   testWidgets('retries a message that fails to load', (tester) async {
     await mail([a]);
     final backend = box.world.backends[a]!;
-    await start(tester);
     final message = backend.messages.remove('1')!;
+    await start(tester);
     await tap(tester, 'Subject 1');
     expect(find.text('This is gone.'), findsOneWidget);
     // Nothing to answer or to move yet.
@@ -148,12 +148,13 @@ void main() {
   testWidgets('saves the files of a message', (tester) async {
     await mail([a]);
     final picker = FakePicker();
-    box.world.backends[a]!.files['1'] = [
-      AttachedFile('../bill.zip', Uint8List.fromList([1, 2])),
-    ];
+    final backend = box.world.backends[a]!;
     await start(tester);
     await tap(tester, 'Subject 1');
-    final backend = box.world.backends[a]!
+    backend
+      ..files['1'] = [
+        AttachedFile('../bill.zip', Uint8List.fromList([1, 2])),
+      ]
       ..failure = const MailException('down');
     await tap(tester, 'Save bill.zip');
     expect(find.textContaining('down'), findsOneWidget);
@@ -171,7 +172,7 @@ void main() {
     await tap(tester, 'Save bill.zip');
     expect(find.byType(SnackBar), findsNothing);
     expect(picker.saved, hasLength(1));
-    // Once after the failure, not once per save.
-    expect(backend.fetched, [0, 0]);
+    // To keep it, for the first tap, and once after that; not once per save.
+    expect(backend.fetched, [0, 0, 0]);
   });
 }

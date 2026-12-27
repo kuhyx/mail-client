@@ -8,6 +8,7 @@ import 'package:mail_client/app/menu.dart';
 import 'package:mail_client/app/message_body.dart';
 import 'package:mail_client/app/message_list.dart';
 import 'package:mail_client/app/reader.dart';
+import 'package:mail_client/app/waiting_job.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:mail_client/core/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +18,9 @@ const double twoPaneWidth = 840;
 
 /// How often new mail is fetched while the app is open.
 const refreshEvery = Duration(minutes: 2);
+
+/// How often a server that could not be reached is asked again.
+const retryEvery = Duration(seconds: 15);
 
 /// The list of messages, with the open one beside it on wide windows.
 class HomePage extends StatefulWidget {
@@ -37,20 +41,24 @@ class _HomePageState extends State<HomePage> {
   late final _model = MailboxModel(widget.services);
   late final AppLifecycleListener _lifecycle;
   late final Timer _timer;
+  late final Timer _retry;
   MailSummary? _selected;
   final _picked = <(String, String)>{};
 
   @override
   void initState() {
     super.initState();
+    finishInBackground(_model);
     unawaited(_model.start());
     _lifecycle = AppLifecycleListener(onResume: _model.start);
     _timer = Timer.periodic(refreshEvery, (_) => _model.refresh());
+    _retry = Timer.periodic(retryEvery, (_) => _model.retry());
   }
 
   @override
   void dispose() {
     _timer.cancel();
+    _retry.cancel();
     _lifecycle.dispose();
     _model.dispose();
     super.dispose();
@@ -69,11 +77,15 @@ class _HomePageState extends State<HomePage> {
       _picked.removeAll(keys);
       if (keys.contains(_selected?.key)) _selected = null;
     });
-    final (:count, :problem, :undo) = await _model.move(lines, place);
-    final what = count == 1 ? 'Message' : '$count messages';
+    final (:count, :waiting, :problem, :undo) = await _model.move(lines, place);
+    String what(int count) => count == 1 ? 'Message' : '$count messages';
     final where = place == Place.trash ? 'moved to the trash' : 'archived';
     if (!mounted) return;
-    final news = [if (count > 0) '$what $where.', ?problem].join(' ');
+    final news = [
+      if (count > 0) '${what(count)} $where.',
+      if (waiting > 0) '${what(waiting)} will be $where once you are online.',
+      ?problem,
+    ].join(' ');
     final action = undo == null
         ? null
         : (label: 'Undo', onPressed: () => unawaited(_undo(undo)));
@@ -84,9 +96,11 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _undo(Future<void> Function() undo) async {
+  Future<void> _undo(Future<bool> Function() undo) async {
     try {
-      await undo();
+      final back = await undo();
+      if (back || !mounted) return;
+      showToast(context, 'This is undone once you are online.');
     } on Object catch (error) {
       if (mounted) showError(context, problemText(error));
     }

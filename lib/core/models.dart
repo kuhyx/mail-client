@@ -48,6 +48,17 @@ class MailException implements Exception {
   String toString() => message;
 }
 
+/// The server could not be asked, and nothing was changed there: the same
+/// call can be repeated once there is a connection.
+class OfflineException extends MailException {
+  /// Wraps [message].
+  const new(super.message);
+}
+
+/// What to do about a mail when nobody knows whether it was sent.
+const lookIntoSent =
+    'It may have gone out: look into Sent before you send it again.';
+
 /// One configured mailbox and what is needed to open it.
 class Account {
   /// Bundles the address with its [secrets].

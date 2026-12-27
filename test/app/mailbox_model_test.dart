@@ -161,7 +161,8 @@ void main() {
     final undone = moved.undo!();
     await pumpEventQueue();
     gate2.complete();
-    await undone;
+    expect(await undone, isTrue);
+    await pumpEventQueue();
     expect(ids(), contains('1000'));
     expect(one.moved[Place.inbox], ['1000']);
   });

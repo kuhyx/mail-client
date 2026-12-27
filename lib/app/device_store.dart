@@ -3,12 +3,22 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mail_client/core/handover.dart';
+import 'package:mail_client/core/mail_store.dart';
 import 'package:mail_client/core/secret_store.dart';
+import 'package:path_provider/path_provider.dart';
 
 /// The keyring of the device the app runs on.
 SecretStore deviceStore() => defaultTargetPlatform == TargetPlatform.android
     ? const KeystoreStore()
     : SecretToolStore.forProfile();
+
+/// Where the device keeps mail for the time without a connection.
+MailStore deviceMail() => defaultTargetPlatform == TargetPlatform.android
+    ? DiskMailStore(() async {
+        final own = await getApplicationSupportDirectory();
+        return Directory('${own.path}/mail');
+      })
+    : DiskMailStore.forProfile();
 
 /// Where accounts from the PC arrive: a file in the app's own temporary
 /// directory. On Linux that directory is open to all users, so there is none.

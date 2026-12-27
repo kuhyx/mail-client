@@ -1,6 +1,7 @@
 @Timeout(Duration(minutes: 2))
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -25,9 +26,36 @@ Future<ServerSocket> scripted(Map<String, String> answers) async {
           final [tag, name, ...] = line.split(' ');
           final answer = answers[name] ?? 'OK done';
           if (answer == 'silence') return;
+          if (answer == 'hang up') return socket.destroy();
           final lines = answer.split('\n');
           final untagged = lines.take(lines.length - 1).map((l) => '* $l\r\n');
           socket.write('${untagged.join()}$tag ${lines.last}\r\n');
+        }, onError: (_) {});
+  });
+  addTearDown(server.close);
+  return server;
+}
+
+/// An SMTP server that takes a login and any mail, except as [answers] say.
+Future<ServerSocket> post([Map<String, String?> answers = const {}]) async {
+  final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  server.listen((socket) {
+    socket.write('220 ready\r\n');
+    socket
+        .cast<List<int>>()
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen((line) {
+          final name = line.split(' ').first;
+          if (answers.containsKey(name)) {
+            final answer = answers[name];
+            if (answer == null) return socket.destroy();
+            socket.write('$answer\r\n');
+          } else if (name == 'EHLO') {
+            socket.write('250-localhost\r\n250 AUTH PLAIN\r\n');
+          } else {
+            socket.write('235 fine\r\n');
+          }
         }, onError: (_) {});
   });
   addTearDown(server.close);
@@ -82,6 +110,82 @@ void main() {
     await gone.close();
     await expectLater(backend.list(Folder.inbox), says('cannot be reached'));
     await expectLater(backend.send(draft), says('cannot be reached'));
+  });
+
+  Matcher offline(String text) => throwsA(
+    isA<OfflineException>().having((e) => e.message, 'message', contains(text)),
+  );
+
+  test('tells a lost connection from a refusal', () async {
+    for (final command in ['LOGIN', 'SELECT', 'FETCH']) {
+      final server = await scripted({
+        'SELECT': '1 EXISTS\nOK [READ-WRITE] done',
+        command: 'hang up',
+      });
+      await expectLater(
+        ImapBackend(at(server.port)).list(Folder.inbox),
+        offline('me@gmail.test: the connection was lost.'),
+        reason: command,
+      );
+    }
+  });
+
+  test('a mail can be sent again only when it surely stayed here', () async {
+    final before = await post({'AUTH': null});
+    await expectLater(
+      ImapBackend(at(before.port)).send(draft),
+      offline('the connection was lost.'),
+    );
+    final inside = await post({'MAIL': null});
+    await expectLater(
+      ImapBackend(at(inside.port)).send(draft),
+      throwsA(
+        isA<MailException>()
+            .having((e) => e, 'type', isNot(isA<OfflineException>()))
+            .having((e) => e.message, 'message', endsWith(lookIntoSent)),
+      ),
+    );
+    final refused = await post({'MAIL': '550 not you'});
+    await expectLater(
+      ImapBackend(at(refused.port)).send(draft),
+      says('me@gmail.test: not you'),
+    );
+  });
+
+  test('a mail that was given up does not go out later', () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    final heard = <String>[];
+    final over = Completer<void>();
+    server.listen((socket) {
+      socket.write('220 ready\r\n');
+      socket
+          .cast<List<int>>()
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .listen(
+            (line) async {
+              heard.add(line.split(' ').first);
+              if (line.startsWith('EHLO')) {
+                socket.write('250-localhost\r\n250 AUTH PLAIN\r\n');
+              } else {
+                await Future<void>.delayed(const Duration(milliseconds: 500));
+                socket.write('235 fine\r\n');
+              }
+            },
+            onError: (_) {},
+            onDone: over.complete,
+          );
+    });
+    await expectLater(
+      ImapBackend(
+        at(server.port),
+        patience: const Duration(milliseconds: 250),
+      ).send(draft),
+      offline('does not answer'),
+    );
+    await over.future;
+    expect(heard, ['EHLO', 'AUTH']);
   });
 
   test('passes on refusals of the server', () async {

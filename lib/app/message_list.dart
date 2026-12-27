@@ -1,5 +1,6 @@
 import 'package:design_system/design_system.dart';
 import 'package:mail_client/app/mailbox_model.dart';
+import 'package:mail_client/app/waiting_page.dart';
 import 'package:mail_client/core/dates.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:material_ui/material_ui.dart';
@@ -41,7 +42,10 @@ class MessageList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lines = model.messages;
-    final problems = model.problems.entries.toList();
+    final banners = [
+      ?_connection(context),
+      for (final problem in model.problems.entries) _problem(problem),
+    ];
     return Column(
       children: [
         // Keeps its height, so the list does not jump.
@@ -55,20 +59,46 @@ class MessageList extends StatelessWidget {
             child: ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.only(bottom: 88),
-              itemCount: problems.length + lines.length + 1,
+              itemCount: banners.length + lines.length + 1,
               itemBuilder: (context, index) {
-                if (index < problems.length) {
-                  return _problem(problems[index]);
-                }
-                final at = index - problems.length;
+                if (index < banners.length) return banners[index];
+                final at = index - banners.length;
                 return at < lines.length
                     ? _line(context, lines[at])
-                    : _end(lines.isEmpty && problems.isEmpty);
+                    : _end(lines.isEmpty && banners.isEmpty);
               },
             ),
           ),
         ),
       ],
+    );
+  }
+
+  // Says that the list may be old, and what the servers do not know yet.
+  Widget? _connection(BuildContext context) {
+    final waiting = model.waiting;
+    final refused = waiting.where((change) => change.problem != null).length;
+    if (!model.offline && waiting.isEmpty) return null;
+    String some(int count) => count == 1 ? '1 change' : '$count changes';
+    return AppBanner(
+      [
+        if (model.offline) 'No connection. Saved mail is shown.',
+        if (waiting.length > refused)
+          '${some(waiting.length - refused)} will be made once you are online.',
+        if (refused > 0) '${some(refused)} could not be made.',
+      ].join('\n'),
+      tone: refused > 0 ? AppPillTone.danger : AppPillTone.neutral,
+      icon: model.offline ? Icons.cloud_off : Icons.error_outline,
+      action: waiting.isEmpty
+          ? null
+          : OutlinedButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => WaitingPage(model: model),
+                ),
+              ),
+              child: const Text('Show'),
+            ),
     );
   }
 

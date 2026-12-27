@@ -32,11 +32,15 @@ class Menu extends StatelessWidget {
 
   Future<void> _remove(BuildContext context, String email) async {
     final navigator = Navigator.of(context);
+    final waits = model.waiting.any((change) => change.account == email);
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Remove $email?'),
-        content: const Text('Its mail stays on the server.'),
+        content: Text(
+          'Its mail stays on the server.'
+          '${waits ? ' What still waits for a connection is lost.' : ''}',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),

@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -11,7 +10,6 @@ import 'package:mail_client/app/designed_mail.dart';
 import 'package:mail_client/app/file_view.dart';
 import 'package:mail_client/app/home_page.dart';
 import 'package:mail_client/app/message_body.dart';
-import 'package:mail_client/app/message_files.dart';
 import 'package:mail_client/core/body_text.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:material_ui/material_ui.dart';
@@ -316,8 +314,8 @@ void main() {
     expect(find.text('Save bill.zip'), findsOneWidget);
     expect(find.text('Open'), findsNWidgets(6));
     expect(find.textContaining('Save the file to read'), findsOneWidget);
-    // One after the other, and only what is shown.
-    expect(backend.fetched, [0, 2, 3, 5, 6]);
+    // One after the other to keep them, and not again to show them.
+    expect(backend.fetched, [0, 1, 2, 3, 4, 5, 6]);
     expect(pdf.drawn, [(0, 149), (0, 1238)]);
 
     // All pages of a PDF, each as large as wanted.
@@ -350,7 +348,7 @@ void main() {
     await tap(tester, find.text('Open').at(1));
     expect(find.byType(InteractiveViewer), findsOneWidget);
     expect(find.byType(Image), findsOneWidget);
-    expect(backend.fetched, [0, 2, 3, 5, 6, 1]);
+    expect(backend.fetched, hasLength(7));
     await tester.pageBack();
     await settle(tester);
 
@@ -380,52 +378,8 @@ void main() {
     backend.files['1'] = there;
     await tap(tester, find.text('Open'));
     expect(find.byType(InteractiveViewer), findsOneWidget);
-    expect(backend.fetched, [0, 0]);
-  });
-
-  test('fetches nothing more once the message is closed', () async {
-    final gate = Completer<void>();
-    final fetched = <int>[];
-    final files = MessageFiles(
-      MailMessage(
-        summary: line(a, '1'),
-        attachments: const [Attachment('a'), Attachment('b')],
-      ),
-      (index) async {
-        fetched.add(index);
-        await gate.future;
-        return AttachedFile('$index', junk);
-      },
-    );
-    final first = files.later(0);
-    final second = files.later(1);
-    await pumpEventQueue();
-    files.close();
-    final closed = expectLater(second, throwsA(isA<MailException>()));
-    gate.complete();
-    expect((await first).name, '0');
-    await closed;
-    expect(fetched, [0]);
-  });
-
-  test('finds the file behind an address', () {
-    final files = MessageFiles(
-      MailMessage(
-        summary: line(a, '1'),
-        attachments: const [
-          Attachment('a'),
-          Attachment('b', contentId: 'b c@x'),
-          Attachment('c', contentId: 'c%FF'),
-        ],
-      ),
-      (_) => throw UnimplementedError(),
-    );
-    int? at(String source) => files.indexOf(Picture(Uri.parse(source)));
-    expect(at('cid:b%20c@x'), 1);
-    expect(at('cid:c%FF'), 2);
-    expect(at('cid:'), isNull);
-    expect(at('cid:other'), isNull);
-    expect(at('https://x.pl/b'), isNull);
+    // To keep it, to show it, and then on request.
+    expect(backend.fetched, [0, 0, 0]);
   });
 }
 

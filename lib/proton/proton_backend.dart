@@ -243,13 +243,17 @@ class ProtonBackend implements MailBackend {
         await _upload(id, draft.attachments[index].name, file): file.keyPackets,
     };
     final package = await offload(_packing(draft.body, key, recipients, files));
-    await _api.call(
-      'POST',
-      '/mail/v4/messages/${Uri.encodeComponent(id)}',
-      body: {
-        'Packages': [package],
-      },
-    );
+    try {
+      await _api.call(
+        'POST',
+        '/mail/v4/messages/${Uri.encodeComponent(id)}',
+        body: {
+          'Packages': [package],
+        },
+      );
+    } on OfflineException catch (error) {
+      throw MailException('${error.message} $lookIntoSent');
+    }
   }
 
   // Proton leaves the marker of an encoded name (RFC 2231) in place.

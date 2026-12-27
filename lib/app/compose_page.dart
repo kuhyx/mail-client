@@ -13,6 +13,7 @@ class ComposePage extends StatefulWidget {
     required this.model,
     required this.from,
     this.start = const Draft(to: [], subject: '', body: ''),
+    this.unsent = false,
     super.key,
   });
 
@@ -24,6 +25,9 @@ class ComposePage extends StatefulWidget {
 
   /// What the fields hold at first.
   final Draft start;
+
+  /// Whether [start] is the user's own mail, which must not get lost.
+  final bool unsent;
 
   @override
   State<ComposePage> createState() => _ComposePageState();
@@ -38,7 +42,7 @@ class _ComposePageState extends State<ComposePage> {
   late final List<AttachedFile> _files = [...widget.start.attachments];
   bool _attaching = false;
   bool _sending = false;
-  bool _changed = false;
+  late bool _changed = widget.unsent;
   String? _problem;
 
   // Answers start above the quoted text.
@@ -70,7 +74,7 @@ class _ComposePageState extends State<ComposePage> {
     try {
       final to = parseAddresses(_to.text);
       if (to.isEmpty) throw const MailException('Say who gets it.');
-      await widget.model.send(
+      final sent = await widget.model.send(
         _from,
         Draft(
           to: to,
@@ -82,7 +86,11 @@ class _ComposePageState extends State<ComposePage> {
         ),
       );
       navigator.pop();
-      if (screen.mounted) showToast(screen, 'Sent.');
+      if (!screen.mounted) return;
+      showToast(
+        screen,
+        sent ? 'Sent.' : 'The mail goes out once you are online.',
+      );
     } on Object catch (error) {
       if (!mounted) return;
       setState(() {

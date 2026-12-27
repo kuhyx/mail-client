@@ -209,6 +209,7 @@ class _RemoveCommand extends _MailCommand {
   Future<void> run() async {
     final account = await services.accounts.find(single('address'));
     await services.accounts.remove(account.email);
+    await services.store.forget(account.email);
     show({'removed': account.email});
   }
 }
