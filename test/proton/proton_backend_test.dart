@@ -232,7 +232,7 @@ void main() {
   test('fetches files from inside a MIME tree', () async {
     final id = (await keep(_mime)).id;
     onRead(id, (json) => json['MIMEType'] = 'multipart/mixed');
-    final file = await alice.attachment(id, 0);
+    final file = await alice.inOneGo((mail) => mail.attachment(id, 0));
     expect(file.name, 'bill.pdf');
     expect(file.bytes, [0, 0, 0]);
     await expectLater(alice.attachment(id, 2), says('no such attachment'));

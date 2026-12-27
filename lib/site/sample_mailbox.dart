@@ -225,6 +225,9 @@ class _SampleBackend implements MailBackend {
   }
 
   @override
+  Future<T> inOneGo<T>(Future<T> Function(MailBackend mail) work) => work(this);
+
+  @override
   Future<void> send(Draft draft) => _mailbox.send(_email, draft);
 }
 

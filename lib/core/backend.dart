@@ -25,6 +25,10 @@ abstract interface class MailBackend {
   /// Fetches one file of the message; [index] counts its attachment names.
   Future<AttachedFile> attachment(String id, int index);
 
+  /// Has [work] make many calls, one after the other, with the least trouble
+  /// for the service and for whoever uses this mailbox meanwhile.
+  Future<T> inOneGo<T>(Future<T> Function(MailBackend mail) work);
+
   /// Sends [draft] from this account.
   Future<void> send(Draft draft);
 }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -36,6 +37,12 @@ abstract interface class MailStore {
   /// [name].
   Future<void> keepFile(MailSummary line, String name, Uint8List bytes);
 
+  /// What was noted about [account] as [name].
+  Future<Json?> note(String account, String name);
+
+  /// Notes [note] about [account] as [name], which is no folder's name.
+  Future<void> keepNote(String account, String name, Json note);
+
   /// What the server does not know yet, oldest first.
   Future<List<Change>> changes(String account);
 
@@ -57,24 +64,45 @@ String _nameOf(MailSummary line) => sha1
     .convert(utf8.encode('${line.id} ${line.date.millisecondsSinceEpoch}'))
     .toString();
 
+List<int> _encode(SavedList list) => utf8.encode(
+  jsonEncode({
+    'lines': [for (final line in list.lines) lineToJson(line)],
+    'more': list.more,
+  }),
+);
+
+// Text for some thousand lines takes a phone so long that the screen halts.
+Future<List<int>> _encodeAside(SavedList list) =>
+    Isolate.run(() => _encode(list));
+
+const _longList = 500;
+
+/// Where this PC keeps mail: a folder of its own for each
+/// `MAIL_CLIENT_PROFILE`, like the accounts.
+String mailPath([Map<String, String>? environment]) {
+  final all = environment ?? Platform.environment;
+  final data = all['XDG_DATA_HOME'] ?? '${all['HOME']}/.local/share';
+  final profile = all['MAIL_CLIENT_PROFILE'] ?? 'accounts';
+  return '$data/mail-client/mail/$profile';
+}
+
+/// The folder at [mailPath], made if it is not there.
+Future<Directory> mailFolder([Map<String, String>? environment]) async {
+  final root = Directory(mailPath(environment));
+  await root.create(recursive: true);
+  // Other users of this computer must not read it.
+  await Process.run('chmod', ['700', root.path]);
+  return root;
+}
+
 /// Mail in the files of a folder: lists as JSON, one folder per message.
 class DiskMailStore implements MailStore {
   /// [_find] tells the folder; it is asked once, when that is needed.
   new(this._find);
 
-  /// A folder of its own for each `MAIL_CLIENT_PROFILE`, like the accounts.
-  factory forProfile([Map<String, String>? environment]) {
-    final all = environment ?? Platform.environment;
-    final data = all['XDG_DATA_HOME'] ?? '${all['HOME']}/.local/share';
-    final profile = all['MAIL_CLIENT_PROFILE'] ?? 'accounts';
-    return DiskMailStore(() async {
-      final root = Directory('$data/mail-client/mail/$profile');
-      await root.create(recursive: true);
-      // Other users of this computer must not read it.
-      await Process.run('chmod', ['700', root.path]);
-      return root;
-    });
-  }
+  /// In [mailFolder].
+  factory forProfile([Map<String, String>? environment]) =>
+      DiskMailStore(() => mailFolder(environment));
 
   final Future<Directory> Function() _find;
   late final Future<Directory> _root = _find();
@@ -111,7 +139,8 @@ class DiskMailStore implements MailStore {
   // First beside it: a file is whole or not there, whenever the power fails.
   static Future<void> _write(String path, List<int> bytes) async {
     await File(path).parent.create(recursive: true);
-    final part = File('$path.part');
+    // The app and the command line may write the same file at the same time.
+    final part = File('$path.$pid.part');
     await part.writeAsBytes(bytes, flush: true);
     await part.rename(path);
   }
@@ -150,18 +179,27 @@ class DiskMailStore implements MailStore {
   );
 
   @override
-  Future<void> keepList(String account, Folder folder, SavedList list) {
-    final bytes = utf8.encode(
-      jsonEncode({
-        'lines': [for (final line in list.lines) lineToJson(line)],
-        'more': list.more,
-      }),
-    );
-    return _ifPossible(
-      () async =>
-          await _write('${await _home(account)}/${folder.name}.json', bytes),
-    );
-  }
+  Future<void> keepList(String account, Folder folder, SavedList list) =>
+      _ifPossible(
+        () async => await _write(
+          '${await _home(account)}/${folder.name}.json',
+          list.lines.length > _longList
+              ? await _encodeAside(list)
+              : _encode(list),
+        ),
+      );
+
+  @override
+  Future<Json?> note(String account, String name) async =>
+      await _read('${await _home(account)}/$name.json', (json) => json);
+
+  @override
+  Future<void> keepNote(String account, String name, Json note) => _ifPossible(
+    () async => await _write(
+      '${await _home(account)}/$name.json',
+      utf8.encode(jsonEncode(note)),
+    ),
+  );
 
   @override
   Future<MailMessage?> message(MailSummary line) async =>
@@ -261,6 +299,7 @@ class MemoryMailStore implements MailStore {
   final _messages = <String, Map<String, MailMessage>>{};
   final _files = <String, Map<(String, String), Uint8List>>{};
   final _changes = <String, Map<String, Change>>{};
+  final _notes = <(String, String), Json>{};
 
   @override
   Future<SavedList?> list(String account, Folder folder) async =>
@@ -291,6 +330,14 @@ class MemoryMailStore implements MailStore {
       (_files[line.account] ??= {})[(_nameOf(line), name)] = bytes;
 
   @override
+  Future<Json?> note(String account, String name) async =>
+      _notes[(account, name)];
+
+  @override
+  Future<void> keepNote(String account, String name, Json note) async =>
+      _notes[(account, name)] = note;
+
+  @override
   Future<List<Change>> changes(String account) async => [
     ...?_changes[account]?.values,
   ];
@@ -313,6 +360,7 @@ class MemoryMailStore implements MailStore {
   @override
   Future<void> forget(String account) async {
     _lists.removeWhere((key, _) => key.$1 == account);
+    _notes.removeWhere((key, _) => key.$1 == account);
     _messages.remove(account);
     _files.remove(account);
     _changes.remove(account);

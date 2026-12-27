@@ -281,6 +281,61 @@ void main() {
     }
   });
 
+  test('makes many calls over one connection, away from the screen', () async {
+    final one = ImapBackend(sim.gmail('one'));
+    final file = AttachedFile('a.bin', Uint8List.fromList([1, 2, 3]));
+    await one.send(
+      Draft(
+        to: const [Address('two@gmail.test')],
+        subject: 'In one go',
+        body: 'x',
+        attachments: [file],
+      ),
+    );
+    final [host, port] = sim.gmail('two').secrets['imap']!.split(':');
+    var connections = 0;
+    final open = <Socket>[];
+    final between = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(between.close);
+    between.listen((socket) async {
+      connections++;
+      open.add(socket);
+      final server = await Socket.connect(host, int.parse(port));
+      server.listen(socket.add, onDone: socket.destroy, onError: (_) {});
+      socket.listen(server.add, onDone: server.destroy, onError: (_) {});
+    });
+    final account = sim.gmail('two');
+    account.secrets['imap'] = '127.0.0.1:${between.port}';
+    final mail = ImapBackend(account);
+
+    await mail.inOneGo((mail) async {
+      await mail.inOneGo((mail) => mail.list(Folder.sent));
+      final line = (await mail.list(Folder.inbox)).first;
+      expect((await mail.read(line.id)).summary.subject, 'In one go');
+      expect((await mail.attachment(line.id, 0)).bytes, file.bytes);
+      await mail.markRead(line.id);
+      expect((await mail.list(Folder.inbox)).first.unread, isFalse);
+      final there = await mail.move([line.id], Place.archive);
+      await mail.move(there, Place.trash);
+      await mail.send(
+        const Draft(to: [Address('one@gmail.test')], subject: 'y', body: 'y'),
+      );
+      expect(connections, 1);
+      await expectLater(mail.read('nonsense'), throwsA(isA<MailException>()));
+      // Cut off, and there again.
+      final other = (await mail.list(Folder.inbox)).first;
+      final before = connections;
+      open.last.destroy();
+      await pumpEventQueue();
+      expect((await mail.read(other.id)).summary.id, other.id);
+      expect(connections, before + 1);
+    });
+    await expectLater(
+      mail.inOneGo<void>((_) => throw const MailException('Mine.')),
+      throwsA(isA<MailException>()),
+    );
+  });
+
   test('moves messages out and back', () async {
     final one = ImapBackend(sim.gmail('one'));
     final two = ImapBackend(sim.gmail('two'));

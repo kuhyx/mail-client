@@ -1,0 +1,13 @@
+[Unit]
+Description=Download new and old mail for mail-client while its app is closed
+
+[Service]
+Type=oneshot
+# A locked keyring would open a password window. Then this waits for the next
+# time, which is no failure.
+ExecCondition=/bin/sh -c 'busctl --user get-property org.freedesktop.secrets /org/freedesktop/secrets/aliases/default org.freedesktop.Secret.Collection Locked | grep -qx "b false"'
+# The first download of a big mailbox takes hours. It goes on where it stopped.
+ExecStart=/usr/bin/timeout 3h %h/.local/bin/mail-client sync
+SuccessExitStatus=124
+Nice=15
+IOSchedulingClass=idle

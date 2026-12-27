@@ -5,15 +5,20 @@ import 'package:enough_mail/enough_mail.dart' as em;
 import 'package:mail_client/core/backend.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:mail_client/imap/attachments.dart';
+import 'package:mail_client/imap/background_mail.dart';
 
 /// Gmail over IMAP and SMTP.
 ///
 /// Each call opens its own connection and closes it again. That costs a
-/// moment but never leaves a dead connection behind when a phone sleeps.
+/// moment but never leaves a dead connection behind when a phone sleeps. Only
+/// what is done [inOneGo] shares one: Gmail limits how often one signs in.
 class ImapBackend implements MailBackend {
   /// [account] needs the secret `password`. The secrets `imap`, `smtp` (both
   /// `host:port`) and `plain` point it at a test server.
-  new(this.account, {this.patience = const Duration(seconds: 60)});
+  new(this.account, {this.patience = const Duration(seconds: 60)})
+    : _stays = false;
+
+  new _lasting(this.account, this.patience) : _stays = true;
 
   /// The account to open.
   final Account account;
@@ -24,6 +29,12 @@ class ImapBackend implements MailBackend {
   // The message read last. Its files are asked for next, one by one, and each
   // would otherwise fetch the whole message again.
   (String, em.MimeMessage)? _last;
+
+  // Whether the connection stays open for the next call, and which one it is,
+  // with the folder open in it.
+  final bool _stays;
+  em.ImapClient? _client;
+  Place? _opened;
 
   bool get _secure => account.secrets['plain'] != 'yes';
 
@@ -61,17 +72,46 @@ class ImapBackend implements MailBackend {
   Future<T> _imap<T>(
     Future<T> Function(em.ImapClient client) action, {
     bool files = false,
-  }) => _guard(files: files, () async {
-    final client = em.ImapClient();
-    final (host, port) = _server('imap', 'imap.gmail.com:993');
-    await client.connectToServer(host, port, isSecure: _secure);
+  }) async {
+    final client = _client ?? em.ImapClient();
+    var fine = false;
     try {
-      await _login(client);
-      return await action(client);
+      final result = await _guard(files: files, () async {
+        if (!client.isLoggedIn) {
+          _opened = null;
+          final (host, port) = _server('imap', 'imap.gmail.com:993');
+          await client.connectToServer(host, port, isSecure: _secure);
+          await _login(client);
+        }
+        return await action(client);
+      });
+      fine = true;
+      return result;
     } finally {
-      await client.disconnect();
+      _client = _stays && fine ? client : null;
+      if (_client == null) await _hangUp(client);
     }
-  });
+  }
+
+  // Failing at that is no news about what was asked for.
+  Future<void> _hangUp(em.ImapClient? client) async {
+    _opened = null;
+    try {
+      await client?.disconnect();
+    } on Object {
+      return;
+    }
+  }
+
+  @override
+  Future<T> inOneGo<T>(Future<T> Function(MailBackend mail) work) =>
+      BackgroundMail.use(_staying(account, patience), work);
+
+  /// Ends the connection that stayed open.
+  Future<void> close() => _hangUp(_client);
+
+  static ImapBackend Function() _staying(Account account, Duration patience) =>
+      () => ImapBackend._lasting(account, patience);
 
   Future<void> _login(em.ImapClient client) async {
     try {
@@ -86,8 +126,11 @@ class ImapBackend implements MailBackend {
   }
 
   Future<em.Mailbox> _open(em.ImapClient client, Place place) async {
-    if (place == Place.inbox) return await client.selectInbox();
-    return await client.selectMailbox(await _find(client, place));
+    final box = place == Place.inbox
+        ? await client.selectInbox()
+        : await client.selectMailbox(await _find(client, place));
+    if (_stays) _opened = place;
+    return box;
   }
 
   // The name of a folder depends on the language, its flag does not.
@@ -170,7 +213,7 @@ class ImapBackend implements MailBackend {
 
   Future<em.MimeMessage> _fetch(em.ImapClient client, String id) async {
     final (place, uid) = _parse(id);
-    await _open(client, place);
+    if (_opened != place) await _open(client, place);
     final result = await client.uidFetchMessage(uid, '(UID FLAGS BODY.PEEK[])');
     return result.messages.firstOrNull ??
         (throw MailException('${account.email}: this message is gone.'));
@@ -181,10 +224,11 @@ class ImapBackend implements MailBackend {
     if (_last case (final last, final message) when last == id) {
       return attachmentAt(message, index);
     }
-    return await _imap(
-      files: true,
-      (client) async => attachmentAt(await _fetch(client, id), index),
-    );
+    return await _imap(files: true, (client) async {
+      final message = await _fetch(client, id);
+      _last = (id, message);
+      return attachmentAt(message, index);
+    });
   }
 
   @override

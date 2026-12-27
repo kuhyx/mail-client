@@ -2,8 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:mail_client/app/waiting_job.dart';
+import 'package:mail_client/core/app_lock.dart';
 import 'package:mail_client/core/handover.dart';
 import 'package:mail_client/core/mail_store.dart';
+import 'package:mail_client/core/pc_room.dart';
 import 'package:mail_client/core/secret_store.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -19,6 +22,15 @@ MailStore deviceMail() => defaultTargetPlatform == TargetPlatform.android
         return Directory('${own.path}/mail');
       })
     : DiskMailStore.forProfile();
+
+/// Whether network and disk have room for all the old mail now.
+Future<bool> deviceRoom() =>
+    defaultTargetPlatform == TargetPlatform.android ? androidRoom() : pcRoom();
+
+/// Keeps the command line away while the app is open. Android has none.
+AppLock deviceLock() => defaultTargetPlatform == TargetPlatform.android
+    ? const AppLock()
+    : const AppLock(mailFolder);
 
 /// Where accounts from the PC arrive: a file in the app's own temporary
 /// directory. On Linux that directory is open to all users, so there is none.

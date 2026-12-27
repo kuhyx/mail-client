@@ -1,8 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:mail_client/core/accounts.dart';
+import 'package:mail_client/core/app_lock.dart';
 import 'package:mail_client/core/backend.dart';
 import 'package:mail_client/core/handover.dart';
 import 'package:mail_client/core/mail_store.dart';
 import 'package:mail_client/core/models.dart';
+import 'package:mail_client/core/web_picture.dart';
 import 'package:mail_client/imap/imap_backend.dart';
 import 'package:mail_client/proton/proton_backend.dart';
 import 'package:mail_client/proton/proton_login.dart';
@@ -27,9 +31,14 @@ class Services {
     this.signIn = protonLogin,
     this.canChangeAccounts = true,
     this.handover,
+    this.bulk = _always,
+    this.web = fetchPicture,
+    this.lock = const AppLock(),
     MailStore? store,
   }) : open = open ?? ((account) => openBackend(account, accounts)),
        store = store ?? MemoryMailStore();
+
+  static Future<bool> _always() async => true;
 
   /// The configured accounts.
   final Accounts accounts;
@@ -39,6 +48,15 @@ class Services {
 
   /// Where mail is kept for the time without a connection.
   final MailStore store;
+
+  /// Whether network and disk have room for all the old mail now.
+  final Future<bool> Function() bulk;
+
+  /// Tells the open app and the command `sync` apart.
+  final AppLock lock;
+
+  /// Gets a picture that a message shows from the web.
+  final Future<Uint8List> Function(Uri source) web;
 
   /// Signs in to Proton.
   final SignIn signIn;

@@ -169,18 +169,48 @@ void main() {
     ];
     one.pages[Folder.inbox] = [page(1000), page(970)];
     await start();
-    expect(model.hasMore, isTrue);
     // Two pages of news, then what is known.
     one.pages[Folder.inbox] = [page(1060), page(1030), page(1000), page(970)];
     await start();
     expect(ids().take(90), [for (var i = 1060; i > 970; i--) 'n$i']);
-    // So much that the known mail is out of reach: no gap in the list.
+    // So much that the known mail is out of reach at first: no gap in the
+    // list, and the rest follows.
     one.pages[Folder.inbox] = [
       for (var newest = 2000; newest > 1700; newest -= 30) page(newest),
     ];
     await start();
-    expect(ids().where((id) => id.startsWith('n')), hasLength(150));
-    expect(model.hasMore, isTrue);
+    expect(ids().where((id) => id.startsWith('n')), hasLength(300));
+    expect(model.hasMore, isFalse);
+  });
+
+  test('has mail that was never on screen without a connection', () async {
+    MailMessage message(MailSummary line) =>
+        MailMessage(summary: line, text: 'Text ${line.id}');
+    final old = line(a, 'old', minute: -99);
+    final sent = line(b, 'sent');
+    one.pages[Folder.inbox] = [
+      [for (var i = 0; i < pageSize; i++) line(a, '$i', minute: -i)],
+      [old],
+    ];
+    for (final line in one.pages[Folder.inbox]!.expand((page) => page)) {
+      one.messages[line.id] = message(line);
+    }
+    two
+      ..pages[Folder.sent] = [
+        [sent],
+      ]
+      ..messages['sent'] = message(sent);
+    model = MailboxModel(world.services);
+    await model.start();
+    await model.show(Folder.inbox, only: a);
+    await model.collect();
+    world.connect(on: false);
+    await start();
+    expect(ids(), contains('old'));
+    expect((await model.open(old)).text, 'Text old');
+    await model.show(Folder.sent, only: b);
+    expect(ids(), ['sent']);
+    expect((await model.open(sent)).text, 'Text sent');
   });
 
   test('forgets a removed account with all it kept', () async {

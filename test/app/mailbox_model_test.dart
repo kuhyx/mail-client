@@ -134,7 +134,11 @@ void main() {
   });
 
   test('moves messages, fills the gap and undoes it', () async {
-    one.pages[Folder.inbox] = [page(a, 1000), page(a, 970)];
+    one.pages[Folder.inbox] = [
+      page(a, 1000),
+      page(a, 970),
+      [line(a, '940', minute: 940)],
+    ];
     await model.start();
     // A list asked for before the move does not bring the line back.
     final gate = one.gate = Completer();
@@ -144,8 +148,7 @@ void main() {
     final moved = await model.move([first], Place.trash);
     expect(moved.count, 1);
     expect(ids(), isNot(contains('1000')));
-    // The rest moves up by one; none may be skipped.
-    one.pages[Folder.inbox] = [page(a, 999), page(a, 969)];
+    // The rest has moved up by one; none may be skipped.
     gate.complete();
     await late;
     expect(ids(), isNot(contains('1000')));

@@ -1,9 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:mail_client/app/feed.dart';
 import 'package:mail_client/core/backend.dart';
 import 'package:mail_client/core/changes.dart';
+import 'package:mail_client/core/collector.dart';
+import 'package:mail_client/core/feed.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:mail_client/core/outbox.dart';
 import 'package:mail_client/core/saved_mail.dart';
@@ -29,7 +30,19 @@ class MailboxModel extends ChangeNotifier {
 
   final _feeds = <(String, Folder), Feed>{};
   final _backends = <String, MailBackend>{};
-  late final _saved = SavedMail(services.store, _backend);
+  late final _saved = SavedMail(
+    services.store,
+    _backend,
+    bulk: services.bulk,
+    web: services.web,
+  );
+  late final _collector = Collector(
+    services.store,
+    _saved,
+    feed: (email, folder) => _feeds[(email, folder)],
+    mail: _backend,
+    onNews: _news,
+  );
   late final _outbox = Outbox(
     services.store,
     _backend,
@@ -44,6 +57,10 @@ class MailboxModel extends ChangeNotifier {
   final _gone = <(String, String)>{};
   Future<void>? _reading;
   bool _closed = false;
+  late final Future<void> _alone = services.lock.hold();
+
+  // Kept until something changes: every drawing of the screen asks for them.
+  List<MailSummary>? _messages;
 
   /// The configured accounts.
   List<Account> accounts = [];
@@ -96,11 +113,14 @@ class MailboxModel extends ChangeNotifier {
   ///
   /// Accounts reach back differently far, so the list stops where the first
   /// of them has more to load; otherwise older pages would fill in above.
-  List<MailSummary> get messages {
+  List<MailSummary> get messages => _messages ??= _merged();
+
+  List<MailSummary> _merged() {
     DateTime? limit;
     for (final (_, feed) in _shown) {
       if (!feed.more || feed.lines.isEmpty) continue;
-      final oldest = feed.lines.last.date;
+      final dates = feed.lines.map((line) => line.date);
+      final oldest = dates.reduce((a, b) => a.isBefore(b) ? a : b);
       if (limit == null || oldest.isAfter(limit)) limit = oldest;
     }
     // The server may not know yet what the user did.
@@ -135,6 +155,7 @@ class MailboxModel extends ChangeNotifier {
 
   Future<void> _readAccounts() async {
     try {
+      await _alone;
       for (final account in await services.takeHandover()) {
         _forget(account.email);
       }
@@ -177,6 +198,10 @@ class MailboxModel extends ChangeNotifier {
     ];
     _changed();
     await Future.wait(waiting);
+    // Those on screen are looked after as soon as their list is there.
+    for (final Account(:email) in accounts) {
+      if (only != null && only != email) unawaited(_collector.collect(email));
+    }
   }
 
   Future<void> _loadOne(
@@ -188,9 +213,9 @@ class MailboxModel extends ChangeNotifier {
       await work(feed, (page) => _backend(email).list(feed.folder, page: page));
       if (_gone.isNotEmpty) feed.lines = _here(feed.lines);
       feed.problem = null;
-      _keep(email, feed);
+      unawaited(_collector.keep(email, feed));
       unawaited(_outbox.online(email));
-      unawaited(_saveAll(email));
+      unawaited(_collector.collect(email));
     } on OfflineException {
       feed.problem = null;
       _outbox.offline.add(email);
@@ -198,26 +223,30 @@ class MailboxModel extends ChangeNotifier {
       feed.problem = problemText(error);
     }
     feed.loading = null;
+    _news();
+  }
+
+  // Lists have changed.
+  void _news() {
+    if (_gone.isNotEmpty) {
+      for (final feed in _feeds.values) {
+        feed.lines = _here(feed.lines);
+      }
+    }
     // Lists from now on are right, also about a message that was restored.
-    if (_feeds.values.every((feed) => feed.loading == null)) _gone.clear();
+    if (!_collector.looking &&
+        _feeds.values.every((feed) => feed.loading == null)) {
+      _gone.clear();
+    }
     _changed();
   }
 
-  void _keep(String email, Feed feed) {
-    // Not when the account was removed meanwhile.
-    if (_feeds[(email, feed.folder)] != feed) return;
-    final list = (lines: feed.lines, more: feed.more);
-    unawaited(services.store.keepList(email, feed.folder, list));
-  }
-
-  // Whatever is in a list, or about to leave it, is on this device; nothing
-  // else is.
-  Future<void> _saveAll(String email) async {
-    final lines = [
-      for (final folder in Folder.values) ...?_feeds[(email, folder)]?.lines,
-    ];
-    await _saved.prune(email, lines);
-    await _saved.download(email, lines);
+  /// Gets all mail to this device, as far as that is possible now.
+  Future<void> collect() async {
+    await finish();
+    await Future.wait([
+      for (final account in accounts) _collector.collect(account.email),
+    ]);
   }
 
   /// Tries again what found no connection.
@@ -266,34 +295,14 @@ class MailboxModel extends ChangeNotifier {
     return message;
   }
 
-  // The server made [change], so the lists can say so from now on.
+  // The server made [change].
   void _done(Change change) {
-    final feeds = [
-      for (final MapEntry(key: (email, _), value: feed) in _feeds.entries)
-        if (email == change.account) feed,
-    ];
-    switch (change) {
-      case SendChange():
-        return;
-      case ReadChange(:final line):
-        for (final feed in feeds) {
-          feed.lines = [
-            for (final other in feed.lines)
-              if (other.id == line.id) other.asRead() else other,
-          ];
-          _keep(change.account, feed);
-        }
-      case MoveChange(:final lines, leaves: true):
-        _gone.addAll([for (final line in lines) line.key]);
-        for (final feed in feeds) {
-          feed.lines = _here(feed.lines);
-          _keep(change.account, feed);
-        }
-        unawaited(_refetch());
-      case MoveChange(:final lines):
-        _gone.removeAll([for (final line in lines) line.key]);
-        unawaited(_refetch());
+    if (change case MoveChange(:final lines, :final leaves)) {
+      final keys = [for (final line in lines) line.key];
+      leaves ? _gone.addAll(keys) : _gone.removeAll(keys);
     }
+    _collector.apply(change);
+    if (change is MoveChange) unawaited(_refetch());
   }
 
   // Makes [change] while the user looks on. When it is refused they are told
@@ -426,6 +435,7 @@ class MailboxModel extends ChangeNotifier {
   }
 
   void _changed() {
+    _messages = null;
     if (!_closed) notifyListeners();
   }
 

@@ -57,7 +57,7 @@ void main() {
     final gate = backend.gate = Completer();
     final running = saved.download(a, lines);
     // The list is longer by now, and the user opens one as well.
-    await saved.download(a, [...lines, line(a, '3')]);
+    unawaited(saved.download(a, [...lines, line(a, '3')]));
     final opened = saved.message(lines.first);
     gate.complete();
     await running;
@@ -94,6 +94,111 @@ void main() {
     expect(await saved.picture(one, other, fetch), hasLength(2));
   });
 
+  group('all mail', () {
+    var time = DateTime(2026, 12, 27, 12);
+    var room = true;
+    late List<Uri> asked;
+    Object? broken;
+
+    SavedMail mail() => SavedMail(
+      store,
+      (_) => backend,
+      bulk: () async => room,
+      now: () => time,
+      web: (source) async {
+        asked.add(source);
+        if (broken case final broken?) throw broken as Exception;
+        return Uint8List(1);
+      },
+    );
+    List<MailSummary> lines(int count) => [
+      for (var i = 0; i < count; i++) line(a, 'm$i'),
+    ];
+    Future<int> kept(List<MailSummary> lines) async {
+      final all = await Future.wait(lines.map(store.message));
+      return all.nonNulls.length;
+    }
+
+    setUp(() {
+      time = DateTime(2026, 12, 27, 12);
+      room = true;
+      asked = [];
+      broken = null;
+      for (final line in lines(100)) {
+        backend.messages[line.id] = MailMessage(summary: line);
+      }
+    });
+
+    test('the older ones wait for room', () async {
+      room = false;
+      final saved = mail();
+      await saved.download(a, lines(100));
+      expect(await kept(lines(100)), 60);
+      room = true;
+      await saved.download(a, lines(100));
+      expect(await kept(lines(100)), 100);
+    });
+
+    test('the older ones stop at the limit of a day', () async {
+      final spent = {'day': '2026-12-27', 'bytes': bytesPerDay - 4};
+      await store.keepNote(a, 'spent', spent);
+      backend
+        ..messages['m0'] = MailMessage(
+          summary: line(a, 'm0'),
+          attachments: const [Attachment('x')],
+        )
+        ..files['m0'] = [file('123')];
+      final saved = mail();
+      await saved.download(a, lines(100));
+      expect(await kept(lines(100)), 60);
+      time = time.add(const Duration(days: 1));
+      await saved.download(a, lines(100));
+      expect(await kept(lines(100)), 100);
+    });
+
+    test('pauses when the service has had enough', () async {
+      backend.failure = const MailException('Too much.');
+      final saved = mail();
+      await saved.download(a, lines(10));
+      backend.failure = null;
+      await saved.download(a, lines(10));
+      expect(await kept(lines(10)), 0);
+      time = time.add(const Duration(hours: 1));
+      await saved.download(a, lines(10));
+      expect(await kept(lines(10)), 7);
+      time = time.add(const Duration(hours: 6));
+      await saved.download(a, lines(10));
+      expect(await kept(lines(10)), 10);
+    });
+
+    test('has the pictures too', () async {
+      final one = line(a, 'm0');
+      final source = Uri.parse('https://x.pl/a.png');
+      final other = Uri.parse('https://x.pl/b.png');
+      backend.messages['m0'] = MailMessage(
+        summary: one,
+        html: '<img src="$source"><img src="$other">',
+      );
+      // Not there on two days: that is how it stays.
+      broken = Exception('no');
+      for (var start = 0; start < 3; start++) {
+        await mail().download(a, [one]);
+      }
+      expect(asked, [source, other, source, other]);
+
+      await store.prune(a, []);
+      asked.clear();
+      broken = null;
+      final saved = mail();
+      await saved.picture(one, other, () async => Uint8List(2));
+      await saved.download(a, [one]);
+      await mail().download(a, [one]);
+      expect(asked, [source]);
+      Future<Uint8List> never() => throw StateError('It is here.');
+      expect(await saved.picture(one, source, never), hasLength(1));
+    });
+  });
+
   test('drops what is no longer listed and gets it anew', () async {
     final lines = [line(a, '1'), line(a, '2')];
     await saved.download(a, lines);
@@ -123,5 +228,6 @@ void main() {
     expect(await store.message(line(a, '2')), isNull);
     expect(await store.message(one), isNull);
     expect(await store.hasFile(one, 'file-0'), isFalse);
+    expect(await store.note(a, 'spent'), isNull);
   });
 }

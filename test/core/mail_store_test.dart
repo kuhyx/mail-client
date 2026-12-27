@@ -158,6 +158,18 @@ void main() {
         expect(await store.changes(a), hasLength(3));
       });
 
+      test('keeps notes and long lists', () async {
+        expect(await store.note(a, 'spent'), isNull);
+        await store.keepNote(a, 'spent', {'bytes': 1});
+        await store.keepNote(a, 'spent', {'bytes': 2});
+        expect(await store.note(a, 'spent'), {'bytes': 2});
+        final lines = [for (var i = 0; i < 600; i++) line(a, '$i', minute: i)];
+        await store.keepList(a, Folder.sent, (lines: lines, more: true));
+        final kept = await store.list(a, Folder.sent);
+        expect(kept!.lines.last.key, (a, '599'));
+        expect(kept.lines, hasLength(600));
+      });
+
       test('forgets an account', () async {
         for (final account in [a, b]) {
           final one = line(account, '1');
@@ -167,12 +179,14 @@ void main() {
           ));
           await store.keepMessage(one, message(one));
           await store.keepChange(ReadChange(one));
+          await store.keepNote(account, 'spent', {});
         }
         await store.forget(a);
         await store.forget(a);
         expect(await store.list(a, Folder.inbox), isNull);
         expect(await store.message(line(a, '1')), isNull);
         expect(await store.changes(a), isEmpty);
+        expect(await store.note(a, 'spent'), isNull);
         expect(await store.list(b, Folder.inbox), isNotNull);
         expect(await store.message(line(b, '1')), isNotNull);
         expect(await store.changes(b), hasLength(1));
@@ -235,6 +249,7 @@ void main() {
         .keepMessage(one, message(one));
     final usual = '${root.path}/.local/share/mail-client/mail/accounts';
     expect(Directory(usual).listSync(), hasLength(1));
+    expect(mailPath(), contains('/mail-client/mail/'));
   });
 
   test('lies in the folder of the app on Android', () async {

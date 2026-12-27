@@ -202,6 +202,9 @@ class ProtonBackend implements MailBackend {
   );
 
   @override
+  Future<T> inOneGo<T>(Future<T> Function(MailBackend mail) work) => work(this);
+
+  @override
   Future<void> send(Draft draft) async {
     final recipients = <String, String?>{
       for (final email in draft.recipients) email: await _publicKey(email),

@@ -25,7 +25,17 @@ one JSON command line over the same core. `README.md` says what it can do.
   can do, `outbox.dart` brings them to the servers in order. Only an
   `OfflineException` makes a change wait; throw it only when the server surely
   did nothing.
-- `lib/imap/`: Gmail (IMAP and SMTP, package `enough_mail`). `attachments.dart`
+- Whole mailboxes come to the device in the background: `collector.dart` goes
+  through all lists (one folder's list: `feed.dart`) and has `saved_mail.dart`
+  download the messages, their files and web pictures (`web_picture.dart`). New
+  mail comes on any network, old mail only when `Services.bulk` says there is
+  room (`pc_room.dart`, `MailEngine.kt`) and up to a limit per day. The open app
+  and `mail-client sync` (`sync_command.dart`, run by
+  `linux/mail-client-sync.timer`) share the folder: `app_lock.dart` makes `sync`
+  stop when the app opens, so that nothing is sent twice.
+- `lib/imap/`: Gmail (IMAP and SMTP, package `enough_mail`).
+  `background_mail.dart` runs a mailbox in an isolate, for long downloads.
+  `attachments.dart`
   finds and adds the files of a message, also for Proton.
 - `lib/proton/`: Proton's own API. `srp.dart` is the login proof,
   `proton_login.dart` the sign-in steps, `proton_crypto.dart` the PGP work
@@ -40,8 +50,8 @@ one JSON command line over the same core. `README.md` says what it can do.
 - `scripts/mail_setup.py`: `setup` with less typing, then one real test mail per
   account (tests: `test/scripts/`).
 - `lib/app/` and `lib/main.dart`: the screens. `mailbox_model.dart` holds the
-  state (one folder's list: `feed.dart`), `waiting_page.dart` lists what waits
-  for a connection, `waiting_job.dart` with `WaitingJob.kt` finishes it on
+  state, `waiting_page.dart` lists what waits for a connection,
+  `waiting_job.dart` with `WaitingJob.kt` finishes it and downloads mail on
   Android while the app is closed. All of Android shares one Flutter engine
   (`MailEngine.kt`), because two outboxes could send a mail twice.
   `home_page.dart` shows one or two panes, `file_dialogs.dart` picks and

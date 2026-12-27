@@ -1,0 +1,10 @@
+[Unit]
+Description=Download mail for mail-client every 15 minutes
+
+[Timer]
+# A calendar timer: it also fires right after a resume.
+OnCalendar=*:4/15
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:mail_client/core/accounts.dart';
+import 'package:mail_client/core/app_lock.dart';
 import 'package:mail_client/core/backend.dart';
 import 'package:mail_client/core/mail_store.dart';
 import 'package:mail_client/core/models.dart';
@@ -100,16 +102,21 @@ class FakeBackend implements MailBackend {
   Future<List<String>> move(List<String> ids, Place place) async {
     await _wait();
     (moved[place] ??= []).addAll(ids);
-    for (final page in pages.values.expand((pages) => pages)) {
-      page.removeWhere((line) {
-        final goes = ids.contains(line.id);
-        if (goes) _away[line.id] = line;
-        return goes;
-      });
-    }
-    final folder = Folder.values.asNameMap()[place.name];
-    if (folder != null) {
-      pages[folder]!.first.insertAll(0, ids.map((id) => _away.remove(id)!));
+    for (final folder in pages.keys) {
+      final lines = [...pages[folder]!.expand((page) => page)]
+        ..removeWhere((line) {
+          final goes = ids.contains(line.id);
+          if (goes) _away[line.id] = line;
+          return goes;
+        });
+      if (folder.name == place.name) {
+        lines.insertAll(0, ids.map((id) => _away.remove(id)!));
+      }
+      // The others move up, or down.
+      pages[folder] = [
+        for (var at = 0; at < lines.length; at += pageSize)
+          lines.skip(at).take(pageSize).toList(),
+      ];
     }
     return ids;
   }
@@ -121,6 +128,9 @@ class FakeBackend implements MailBackend {
     final file = files[id]?.elementAtOrNull(index);
     return file ?? (throw const MailException('This is gone.'));
   }
+
+  @override
+  Future<T> inOneGo<T>(Future<T> Function(MailBackend mail) work) => work(this);
 
   @override
   Future<void> send(Draft draft) async {
@@ -170,10 +180,23 @@ class FakeWorld {
     }
   }
 
+  /// The pictures on the web.
+  final web = <Uri, Uint8List>{};
+
+  /// Whether there is room for old mail.
+  bool roomy = true;
+
+  /// Tells the app and the command `sync` apart.
+  AppLock lock = const AppLock();
+
   /// What the app gets, each time it is started.
   Services get services => Services(
     accounts,
     store: mail,
+    bulk: () async => roomy,
+    lock: lock,
+    web: (source) async =>
+        web[source] ?? (throw const MailException('This is gone.')),
     open: (account) => backends[account.email] ??= FakeBackend(),
     signIn: ({required email, required password, required ask}) =>
         onSignIn(email, password, ask),

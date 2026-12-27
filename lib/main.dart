@@ -12,6 +12,8 @@ void main() => runApp(
       Accounts(deviceStore()),
       handover: deviceHandover(),
       store: deviceMail(),
+      bulk: deviceRoom,
+      lock: deviceLock(),
     ),
   ),
 );

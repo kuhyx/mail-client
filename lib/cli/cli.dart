@@ -6,12 +6,17 @@ import 'package:mail_client/cli/files.dart';
 import 'package:mail_client/cli/phone.dart';
 import 'package:mail_client/core/backend.dart';
 import 'package:mail_client/core/body_text.dart';
+import 'package:mail_client/core/collector.dart';
+import 'package:mail_client/core/feed.dart';
 import 'package:mail_client/core/models.dart';
+import 'package:mail_client/core/outbox.dart';
 import 'package:mail_client/core/reply.dart';
+import 'package:mail_client/core/saved_mail.dart';
 import 'package:mail_client/core/services.dart';
 import 'package:mail_client/proton/proton_login.dart';
 
 part 'setup_command.dart';
+part 'sync_command.dart';
 
 /// How the command line talks to whoever started it.
 abstract interface class CliConsole {
@@ -77,7 +82,8 @@ Future<int> runCli(
         'Move messages to the inbox, by the ids "delete" or "archive" gave.',
       ),
     )
-    ..addCommand(_SendCommand(services, console));
+    ..addCommand(_SendCommand(services, console))
+    ..addCommand(_SyncCommand(services, console));
   try {
     await runner.run(args);
     return 0;

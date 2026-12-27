@@ -14,22 +14,28 @@ save files, archive and delete mail, in the app or from the command line.
   with links and pictures. A link shows its real address before it opens.
 - Hold a picture to see it as large as the screen, for example the QR code of a
   ticket.
-- Pictures that lie on a web server are loaded when you open the message, so the
-  sender can find out that you opened it. Pictures of 1 or 2 pixels, which
-  only serve that purpose, are not shown; they are not loaded either when the
-  mail states their size.
+- Pictures that lie on a web server are downloaded with the message, whether you
+  open it or not. So the sender can find out that your address is in use, and
+  your IP address, but not whether you read the mail. Pictures of 1 or 2 pixels,
+  which only serve to watch you, are not shown; they are not loaded either when
+  the mail states their size.
 - A mail you read fills most of the screen.
   One row at the top holds the name, the time and the keys.
   You tap the name to see the "From" and "To" lines.
 - Photos, PDF and text files are shown below the message; tap one to see all of
   it and zoom in. Large ones wait until you press "Open". Any file can be saved.
-- Without a connection you can read all mail that is in your lists, with its
-  files. The app downloads it as soon as a list is loaded, also over mobile
-  data. Pictures on a web server are only there if you opened the mail before.
+- All mail in your inbox and in "Sent" is downloaded in the background, with its
+  files and pictures. So it opens at once, also without a connection. The newest
+  60 messages of each account come over any network. Older ones need a network
+  that is not metered and 2 GB of free space, and at most 1 GB of them comes per
+  account and day, because Gmail locks accounts that download too much. A big
+  mailbox can take some days.
+- This goes on while the app is closed: about every 30 minutes on Android, and
+  on Linux whenever `mail-client sync` runs (see "Command line").
 - You can also archive, delete, undo and send without a connection. These
   changes wait, and the app makes them in the same order once you are online.
-  Press "Show" above the list to see or cancel them. On Android this also works
-  while the app is closed; on Linux the app has to be open.
+  Press "Show" above the list to see or cancel them. This also works while the
+  app is closed, on Linux with `mail-client sync`.
 - Swipe a message right to archive it, left to delete it. To do this with many
   at once, tick their boxes or "Select all" (all messages loaded so far).
   "Undo" shows for 8 seconds.
@@ -121,12 +127,20 @@ mail-client save --account me@gmail.com --dir ~/Downloads inbox:123
 mail-client archive --account me@gmail.com inbox:123 inbox:124
 mail-client delete --account me@gmail.com inbox:125
 mail-client restore --account me@gmail.com trash:7
+mail-client sync
 ```
 
 `send`, `archive` and `delete` act at once, without asking. The last two print
 the new ids of the messages; `restore` puts those back in the inbox.
 Proton ids can start with a dash. Put `--` before the id then:
 `mail-client read --account me@proton.me -- -aB3=`.
+
+`sync` makes the changes that wait for a connection and downloads new and old
+mail for the app. It prints how many messages each account has and how many of
+them are on this PC. It stops when you open the app, which does the same.
+`scripts/deploy.sh pc` installs the app, the command and a systemd timer that
+runs `sync` every 15 minutes, unless your keyring is locked. To stop that:
+`systemctl --user disable --now mail-client-sync.timer`.
 
 ## Development
 

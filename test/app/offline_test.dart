@@ -8,6 +8,7 @@ import 'package:mail_client/app/home_page.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fakes.dart';
 import '../support/mailbox_app.dart';
 
 const a = 'a@x.pl';
@@ -176,11 +177,11 @@ void main() {
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    // What the job does; whether something is left.
-    Future<Object?> job() async {
+    // What a job does; whether something is left.
+    Future<Object?> job([String work = 'finish']) async {
       final answer = messenger.handlePlatformMessage(
         channel.name,
-        channel.codec.encodeMethodCall(const MethodCall('finish')),
+        channel.codec.encodeMethodCall(MethodCall(work)),
         null,
       );
       await tester.pumpAndSettle();
@@ -201,6 +202,14 @@ void main() {
     expect(box.world.backends[a]!.sent, hasLength(1));
     expect(box.world.backends[a]!.moved[Place.archive], ['1']);
     expect(asked, ['schedule']);
+
+    // The other job is for new mail.
+    final news = line(a, '3', minute: 9);
+    final backend = box.world.backends[a]!;
+    backend.pages[Folder.inbox]!.first.insert(0, news);
+    backend.messages['3'] = MailMessage(summary: news);
+    expect(await job('collect'), isNull);
+    expect(await box.world.mail.message(news), isNotNull);
     debugDefaultTargetPlatformOverride = null;
   });
 }

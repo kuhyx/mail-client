@@ -151,12 +151,15 @@ void main() {
     await mail([a, b]);
     box.world.backends[b]!.failure = const MailException('down');
     box.world.backends[a]!.pages[Folder.sent] = [
-      [
-        for (var i = 0; i < pageSize; i++)
-          line(a, 's$i', minute: -i, to: const [Address('z@x.pl', 'Zoe')]),
-      ],
-      [line(a, 'oldest', minute: -99)],
+      // More than what comes without asking.
+      for (var page = 0; page < 10; page++)
+        [
+          for (var i = page * pageSize; i < (page + 1) * pageSize; i++)
+            line(a, 's$i', minute: -i, to: const [Address('z@x.pl', 'Zoe')]),
+        ],
+      [line(a, 'oldest', minute: -999)],
     ];
+    box.world.roomy = false;
     await start(tester);
     expect(find.textContaining('down'), findsOneWidget);
     box.world.backends[b]!.failure = null;
@@ -174,7 +177,7 @@ void main() {
     await menu('All accounts');
     await menu('Sent');
     expect(find.text('To: Zoe'), findsWidgets);
-    await tester.scrollUntilVisible(find.text('Load older messages'), 500);
+    await tester.scrollUntilVisible(find.text('Load older messages'), 5000);
     await tap(tester, 'Load older messages');
     await tester.scrollUntilVisible(find.text('Subject oldest'), 500);
 

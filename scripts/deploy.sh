@@ -1,8 +1,9 @@
 #!/bin/bash
 
 # ============================================================================
-# Install mail-client for real on this PC (app, command line, launcher entry)
-# and check that it starts; put the phone app on kuhy's app store.
+# Install mail-client for real on this PC (app, command line, launcher entry,
+# timer that downloads mail) and check that it starts; put the phone app on
+# kuhy's app store.
 #
 #   scripts/deploy.sh [pc|phone]      both when nothing is given
 #
@@ -18,6 +19,7 @@ readonly REPO="${MAIL_CLIENT_REPO:-$HOME/src/mail-client}"
 readonly DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
 readonly APP_DIR="$DATA/mail-client"
 readonly BIN_DIR="$HOME/.local/bin"
+readonly UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 readonly CHECK_SECS=6
 readonly SHARED_KEY="${SHARED_KEY_PROPS:-$HOME/.android/release/key.properties}"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/sdk/foss-android-sdk}"
@@ -46,6 +48,16 @@ install_pc() {
     sed "s|@APP@|$APP_DIR/app/mail_client|" linux/mail-client.desktop \
         >"$DATA/applications/mail-client.desktop"
     desktop-file-validate "$DATA/applications/mail-client.desktop"
+}
+
+# Downloads mail while the app is closed. Only after the check: a command that
+# does not start must not run every 15 minutes.
+install_timer() {
+    install -Dm644 -t "$UNITS" linux/mail-client-sync.{service,timer}
+    systemctl --user daemon-reload
+    systemctl --user enable --now mail-client-sync.timer
+    systemctl --user is-active --quiet mail-client-sync.timer \
+        || die "the timer for new mail does not run"
 }
 
 # An empty keyring profile and a screen of its own: the check neither shows
@@ -81,6 +93,7 @@ main() {
         build_pc
         install_pc
         check_pc
+        install_timer
     fi
     if [[ $target != pc ]]; then deploy_phone; fi
 }
