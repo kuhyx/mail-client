@@ -66,6 +66,13 @@ one JSON command line over the same core. `README.md` says what it can do.
   them with the changes in `mail_widgets.dart`. Its own tables ignore the widths
   of columns, so `mail_table.dart` lays them out (`lib/core/table_columns.dart`
   shares out the width).
+- Claude reads a mail: `lib/core/analysis.dart` has the question and the answer,
+  `readable_files.dart` turns files into kinds Claude can read (`office_text.dart`
+  for office files), `lib/app/analyst.dart` does the work and keeps the answers,
+  `analysis_card.dart` shows them. `Services.claude` is `claude_cli.dart` on Linux
+  and `phone_claude.dart` on Android (package `phone_claude` in utils, which asks
+  the app claude-phone); null on the site. Claude gets no tool but Read, only in
+  the folder with the files of the mail: mails can contain orders to it.
 - `lib/main_site.dart` and `lib/site/`: the browser version, a made-up mailbox
   without any server (`scripts/build_site_app.sh`, `repo-contract.toml`).
 - `tool/mailsim/` (Go): IMAP, SMTP and Proton servers for tests and the demo.

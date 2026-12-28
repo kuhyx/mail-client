@@ -48,12 +48,17 @@ too.
   Mail" (Gmail) or "Archive" (Proton). From "Archive", "Spam" and "Trash" you
   can move it back to the inbox. "Spam" shows no pictures from the web.
 - Mail is plain text when sent. There are no drafts, search or notifications.
+- Press the sparkles beside the subject to have Claude read the mail, its files
+  and its pictures. It says whether you have to do something, what, and until
+  when, in English. It can take a minute, and you can read other mail meanwhile.
+  See "Claude" below.
 - Passwords and tokens are kept in the system keyring on Linux and in the
   Android keystore. Downloaded mail is not encrypted: it lies in
   `~/.local/share/mail-client` on Linux, readable only for you, and in the
   app's private folder on Android. Removing an account deletes its mail there.
   The app talks only to your mail provider and to the web
-  servers that hold the pictures of a message.
+  servers that hold the pictures of a message. Only when you press the sparkles,
+  that one mail also goes to Anthropic, through your own Claude.
 
 This is not an official Proton or Google app. Proton has no public API for
 mail clients, so a change on their side can break the Proton part.
@@ -112,6 +117,23 @@ scripts/mail_setup.py --phone me@gmail.com me@proton.me
 It takes each Gmail app password as soon as you mark it on Google's page (on X11
 with `xclip`; otherwise you paste it). At the end every account sends one mail to
 itself and reads it, so you know that it works. `--help` lists the rest.
+
+## Claude
+
+The app uses the Claude you already have, with your Claude plan and without an
+API key:
+
+- On Linux it runs Claude Code (`claude`). Install it and sign in once.
+- On Android it asks the app "Claude" of the same author (claude-phone, not
+  public yet; Anthropic's own app does not work for this). Without it the
+  button only says that it is missing.
+
+Claude reads PDF, pictures, text, and the words in Word, Excel, PowerPoint and
+OpenDocument files. The answer names what it could not read, such as ZIP files.
+It can open only the files of that mail and nothing else on your device, and it
+cannot use the web, because a stranger's mail could try to give it orders. It
+never changes or sends anything. The answer is not saved: it is gone when you
+close it or the app.
 
 ## Command line
 

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:mail_client/core/accounts.dart';
 import 'package:mail_client/core/app_lock.dart';
 import 'package:mail_client/core/backend.dart';
+import 'package:mail_client/core/claude.dart';
 import 'package:mail_client/core/handover.dart';
 import 'package:mail_client/core/mail_store.dart';
 import 'package:mail_client/core/models.dart';
@@ -31,6 +32,7 @@ class Services {
     this.signIn = protonLogin,
     this.canChangeAccounts = true,
     this.handover,
+    this.claude,
     this.bulk = _always,
     this.web = fetchPicture,
     this.lock = const AppLock(),
@@ -66,6 +68,9 @@ class Services {
 
   /// Where accounts from the user's PC arrive, if anywhere.
   final TakeHandover? handover;
+
+  /// Has Claude read a mail; null where there is no Claude.
+  final AskClaude? claude;
 
   /// Stores the accounts that arrived from the PC and returns them.
   Future<List<Account>> takeHandover() async {

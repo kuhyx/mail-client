@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:mail_client/app/analyst.dart';
 import 'package:mail_client/core/backend.dart';
 import 'package:mail_client/core/changes.dart';
 import 'package:mail_client/core/collector.dart';
@@ -28,6 +29,12 @@ class MailboxModel extends ChangeNotifier {
 
   /// Accounts and ways to open them.
   final Services services;
+
+  /// Claude, where there is one.
+  late final Analyst? analyst = switch (services.claude) {
+    final claude? => Analyst(claude),
+    _ => null,
+  };
 
   final _feeds = <(String, Folder), Feed>{};
   final _backends = <String, MailBackend>{};
@@ -447,6 +454,7 @@ class MailboxModel extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
+    analyst?.dispose();
     super.dispose();
   }
 }

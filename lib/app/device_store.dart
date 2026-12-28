@@ -2,8 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:mail_client/app/phone_claude.dart';
 import 'package:mail_client/app/waiting_job.dart';
 import 'package:mail_client/core/app_lock.dart';
+import 'package:mail_client/core/claude.dart';
+import 'package:mail_client/core/claude_cli.dart';
 import 'package:mail_client/core/handover.dart';
 import 'package:mail_client/core/mail_store.dart';
 import 'package:mail_client/core/pc_room.dart';
@@ -38,6 +41,11 @@ TakeHandover? deviceHandover() =>
     defaultTargetPlatform == TargetPlatform.android
     ? fileHandover('${Directory.systemTemp.path}/handover.json')
     : null;
+
+/// The user's Claude: an app of its own on Android, else a program.
+AskClaude deviceClaude() => defaultTargetPlatform == TargetPlatform.android
+    ? askPhone
+    : ClaudeCli().call;
 
 /// Text encrypted with a key from the Android keystore, or from the browser.
 class KeystoreStore implements SecretStore {

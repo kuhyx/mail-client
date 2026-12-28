@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:design_system/design_system.dart';
+import 'package:mail_client/app/analysis_card.dart';
 import 'package:mail_client/app/file_dialogs.dart';
 import 'package:mail_client/app/file_view.dart';
 import 'package:mail_client/app/folders.dart';
@@ -242,7 +243,6 @@ class _ReaderState extends State<Reader> {
   }
 
   Widget _mail(BuildContext context, MessageFiles files) {
-    final subject = files.message.summary.subject;
     // The Write button floats over the pane beside the list only; it must not
     // cover the last lines.
     final end = widget.beside ? 88 : MediaQuery.paddingOf(context).bottom;
@@ -252,24 +252,7 @@ class _ReaderState extends State<Reader> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.xs,
         children: [
-          _inset([
-            Row(
-              children: [
-                Expanded(
-                  child: SelectableText(
-                    subject.isEmpty ? '(no subject)' : subject,
-                    style: const TextStyle(
-                      fontSize: AppTextSize.body,
-                      fontWeight: FontWeight.w700,
-                      height: 1.25,
-                    ),
-                  ),
-                ),
-                if (widget.model.folder.hasStars) _starButton(),
-              ],
-            ),
-            if (_details) _people(files.message),
-          ]),
+          _head(files),
           // From edge to edge: a design needs all the width there is.
           MessageBody(
             files: files,
@@ -290,6 +273,49 @@ class _ReaderState extends State<Reader> {
           ]),
         ],
       ),
+    );
+  }
+
+  // The subject with its keys, and what Claude says about the mail.
+  Widget _head(MessageFiles files) {
+    final subject = files.message.summary.subject;
+    final analyst = widget.model.analyst;
+    return ListenableBuilder(
+      listenable: Listenable.merge([analyst]),
+      builder: (context, _) {
+        final reading = analyst?.of(widget.line);
+        void ask() => unawaited(analyst!.read(widget.line, files));
+        return _inset([
+          Row(
+            children: [
+              Expanded(
+                child: SelectableText(
+                  subject.isEmpty ? '(no subject)' : subject,
+                  style: const TextStyle(
+                    fontSize: AppTextSize.body,
+                    fontWeight: FontWeight.w700,
+                    height: 1.25,
+                  ),
+                ),
+              ),
+              if (analyst != null)
+                IconButton(
+                  onPressed: reading == null ? ask : null,
+                  tooltip: 'Ask Claude: do I need to do anything?',
+                  icon: const Icon(Icons.auto_awesome),
+                ),
+              if (widget.model.folder.hasStars) _starButton(),
+            ],
+          ),
+          if (_details) _people(files.message),
+          if (reading != null)
+            AnalysisCard(
+              reading: reading,
+              onRetry: ask,
+              onClose: () => analyst!.close(widget.line),
+            ),
+        ]);
+      },
     );
   }
 

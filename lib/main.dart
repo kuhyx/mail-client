@@ -14,6 +14,7 @@ void main() => runApp(
       store: deviceMail(),
       bulk: deviceRoom,
       lock: deviceLock(),
+      claude: deviceClaude(),
     ),
   ),
 );

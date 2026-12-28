@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:mail_client/core/accounts.dart';
 import 'package:mail_client/core/app_lock.dart';
 import 'package:mail_client/core/backend.dart';
+import 'package:mail_client/core/claude.dart';
 import 'package:mail_client/core/mail_store.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:mail_client/core/services.dart';
@@ -224,6 +225,9 @@ class FakeWorld {
   /// Whether there is room for old mail.
   bool roomy = true;
 
+  /// Reads mails, if anybody does.
+  AskClaude? claude;
+
   /// Tells the app and the command `sync` apart.
   AppLock lock = const AppLock();
 
@@ -233,6 +237,7 @@ class FakeWorld {
     store: mail,
     bulk: () async => roomy,
     lock: lock,
+    claude: claude,
     web: (source) async =>
         web[source] ?? (throw const MailException('This is gone.')),
     open: (account) => backends[account.email] ??= FakeBackend(),
