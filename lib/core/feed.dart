@@ -30,6 +30,9 @@ class Feed {
     : lines = kept?.lines ?? [],
       more = kept?.more ?? true;
 
+  /// The clock.
+  DateTime Function() now = DateTime.now;
+
   /// The folder.
   final Folder folder;
 
@@ -86,7 +89,7 @@ class Feed {
       if (full && last >= 0) ...lines.skip(last + 1),
     ];
     more = full && (last < 0 || more);
-    checked = DateTime.now();
+    checked = now();
   }
 
   /// Gets the next older page with [fetch].

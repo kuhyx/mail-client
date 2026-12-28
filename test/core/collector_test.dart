@@ -55,7 +55,9 @@ void main() {
 
   // Starts the app anew.
   void open() {
-    feeds = {for (final folder in Folder.values) folder: Feed(folder)};
+    feeds = {
+      for (final folder in Folder.values) folder: Feed(folder)..now = () => now,
+    };
     final saved = SavedMail(
       store,
       (_) => backend,
@@ -95,7 +97,8 @@ void main() {
   setUp(() {
     store = _CountingStore();
     backend = _Mailbox();
-    now = DateTime.now();
+    // Noon, so that a few minutes later is still the same day.
+    now = DateTime(2026, 12, 1, 12);
     bulk = true;
     news = 0;
     open();
