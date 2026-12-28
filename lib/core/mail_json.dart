@@ -31,9 +31,11 @@ Json lineToJson(MailSummary line) => {
   'subject': line.subject,
   'date': line.date.millisecondsSinceEpoch,
   'unread': line.unread,
+  'starred': line.starred,
+  'mark': line.mark,
 };
 
-/// Reads what [lineToJson] wrote.
+/// Reads what [lineToJson] wrote, also before there were stars.
 MailSummary lineFromJson(Json json) => MailSummary(
   account: json['account'] as String,
   id: json['id'] as String,
@@ -42,6 +44,8 @@ MailSummary lineFromJson(Json json) => MailSummary(
   subject: json['subject'] as String,
   date: DateTime.fromMillisecondsSinceEpoch(json['date'] as int),
   unread: json['unread'] as bool,
+  starred: json['starred'] as bool? ?? false,
+  mark: json['mark'] as String? ?? '',
 );
 
 /// Writes a whole message, without the contents of its files.

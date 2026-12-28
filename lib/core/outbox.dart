@@ -117,6 +117,8 @@ class Outbox {
     switch (change) {
       case ReadChange(:final line):
         await backend.markRead(line.id);
+      case StarChange(:final lines, :final on):
+        await backend.star([for (final line in lines) line.id], on: on);
       case MoveChange(:final ids, :final place):
         change.there = await backend.move(ids, place);
       case SendChange(:final draft):

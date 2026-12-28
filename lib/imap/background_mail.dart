@@ -64,6 +64,10 @@ class BackgroundMail implements MailBackend {
   Future<void> markRead(String id) => _ask((mail) => mail.markRead(id));
 
   @override
+  Future<void> star(List<String> ids, {required bool on}) =>
+      _ask((mail) => mail.star(ids, on: on));
+
+  @override
   Future<List<String>> move(List<String> ids, Place place) =>
       _ask((mail) => mail.move(ids, place));
 

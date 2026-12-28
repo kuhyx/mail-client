@@ -1,4 +1,5 @@
 import 'package:design_system/design_system.dart';
+import 'package:mail_client/app/folders.dart';
 import 'package:mail_client/app/mailbox_model.dart';
 import 'package:mail_client/app/waiting_page.dart';
 import 'package:mail_client/core/dates.dart';
@@ -18,6 +19,7 @@ class MessageList extends StatelessWidget {
     required this.picked,
     required this.onPick,
     required this.onMove,
+    required this.onStar,
     super.key,
   });
 
@@ -38,6 +40,9 @@ class MessageList extends StatelessWidget {
 
   /// Moves a swiped message away.
   final void Function(MailSummary line, Place place) onMove;
+
+  /// Gives a message a star, or takes it away.
+  final void Function(MailSummary line) onStar;
 
   @override
   Widget build(BuildContext context) {
@@ -116,11 +121,18 @@ class MessageList extends StatelessWidget {
     final style = line.unread
         ? const TextStyle(fontWeight: FontWeight.bold)
         : null;
-    final who = model.folder == Folder.inbox
-        ? line.from.label
-        : 'To: ${line.to.map((address) => address.label).join(', ')}';
+    final who = model.folder == Folder.sent
+        ? 'To: ${line.to.map((address) => address.label).join(', ')}'
+        : line.from.label;
+    // A picked row is filled gold itself.
+    final accent = selected?.key == line.key
+        ? null
+        : Theme.of(context).colorScheme.primary;
     final tile = ListTile(
-      contentPadding: const EdgeInsets.only(left: 4, right: 16),
+      contentPadding: EdgeInsets.only(
+        left: 4,
+        right: model.folder.hasStars ? 4 : 16,
+      ),
       horizontalTitleGap: 4,
       leading: Checkbox(
         value: picked.contains(line.key),
@@ -144,10 +156,7 @@ class MessageList extends StatelessWidget {
                 ? Icon(
                     Icons.circle,
                     size: 10,
-                    // A picked row is filled gold itself.
-                    color: selected?.key == line.key
-                        ? null
-                        : Theme.of(context).colorScheme.primary,
+                    color: accent,
                     semanticLabel: 'Unread',
                   )
                 : null,
@@ -166,33 +175,46 @@ class MessageList extends StatelessWidget {
             Text(line.account, style: _small, overflow: TextOverflow.ellipsis),
         ],
       ),
+      trailing: model.folder.hasStars
+          ? StarButton(
+              starred: line.starred,
+              onPressed: () => onStar(line),
+              color: accent,
+            )
+          : null,
     );
     final colors = Theme.of(context).colorScheme;
+    // Among the starred, a swipe could mean the star or the message.
+    final moves = model.folder == Folder.starred
+        ? const <Place>[]
+        : model.folder.moves;
+    final right = moves.where((place) => place != Place.trash).firstOrNull;
     return Dismissible(
       key: ValueKey(line.key),
-      direction: model.folder == Folder.inbox
-          ? DismissDirection.horizontal
-          : DismissDirection.endToStart,
+      direction: switch ((right != null, moves.contains(Place.trash))) {
+        (true, true) => DismissDirection.horizontal,
+        (true, false) => DismissDirection.startToEnd,
+        (false, true) => DismissDirection.endToStart,
+        (false, false) => DismissDirection.none,
+      },
       background: Container(
         color: colors.primaryContainer,
         alignment: Alignment.centerLeft,
         padding: const EdgeInsets.all(20),
-        child: Icon(Icons.archive, color: colors.onPrimaryContainer),
+        child: Icon(right?.icon, color: colors.onPrimaryContainer),
       ),
       secondaryBackground: Container(
         color: colors.errorContainer,
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.all(20),
-        child: Icon(Icons.delete, color: colors.onErrorContainer),
+        child: Icon(Place.trash.icon, color: colors.onErrorContainer),
       ),
       // The model takes the line off the list. It may come back on a failure,
       // which a dismissed widget does not allow.
       confirmDismiss: (direction) async {
         onMove(
           line,
-          direction == DismissDirection.startToEnd
-              ? Place.archive
-              : Place.trash,
+          direction == DismissDirection.startToEnd ? right! : Place.trash,
         );
         return false;
       },

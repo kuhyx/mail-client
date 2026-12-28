@@ -269,6 +269,27 @@ void main() {
     expect(proton.bodies['PUT /mail/v4/messages/label'], hasLength(2));
   });
 
+  test('gives stars and lists the other folders', () async {
+    final line = await keep('Star me');
+    expect(line.starred, isFalse);
+    Future<Iterable<String>> ids(Folder folder) async =>
+        (await alice.list(folder)).map((line) => line.id);
+    await alice.star([line.id], on: true);
+    final starred = (await alice.list(Folder.starred)).single;
+    expect(starred.id, line.id);
+    expect(starred.same, line.same);
+    expect(starred.starred, isTrue);
+    expect((await alice.read(line.id)).summary.starred, isTrue);
+    await alice.star([line.id], on: false);
+    expect(await ids(Folder.starred), isEmpty);
+    expect((await alice.list(Folder.sent)).first.starred, isFalse);
+    for (final folder in [Folder.archive, Folder.spam, Folder.trash]) {
+      await alice.move([line.id], Place.values.byName(folder.name));
+      expect(await ids(folder), contains(line.id));
+    }
+    await alice.move([line.id], Place.sent);
+  });
+
   test('ties an answer to the message it answers', () async {
     final first = await alice.read((await keep('One')).id);
     await keep('Two', answers: first);

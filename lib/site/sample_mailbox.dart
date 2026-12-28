@@ -56,11 +56,12 @@ class _Mailbox {
     }
     final now = DateTime.now();
     final mails = <Map<String, dynamic>>[];
-    for (final (index, (account, from, subject, text)) in _firstMails.indexed) {
+    for (final (index, mail) in _firstMails.indexed) {
+      final (account, folder, from, subject, text) = mail;
       _add(
         mails,
         account: account,
-        folder: Folder.inbox,
+        folder: folder,
         from: from,
         to: [Address(account)],
         subject: subject,
@@ -162,7 +163,19 @@ class _SampleBackend implements MailBackend {
     subject: mail['subject'] as String,
     date: DateTime.parse(mail['date'] as String).toLocal(),
     unread: mail['unread'] as bool,
+    starred: _starred(mail),
   );
+
+  // Mailboxes saved by an earlier version have no stars.
+  bool _starred(Map<String, dynamic> mail) => mail['starred'] == true;
+
+  bool _isIn(Folder folder, Map<String, dynamic> mail) => switch (folder) {
+    Folder.starred =>
+      _starred(mail) &&
+          mail['folder'] != Place.trash.name &&
+          mail['folder'] != Place.spam.name,
+    _ => mail['folder'] == folder.name,
+  };
 
   // Mailboxes saved by an earlier version have no files.
   List<AttachedFile> _files(Map<String, dynamic> mail) => [
@@ -177,8 +190,7 @@ class _SampleBackend implements MailBackend {
   Future<List<MailSummary>> list(Folder folder, {int page = 0}) async {
     final lines = [
       for (final mail in await _mailbox.mails)
-        if (mail['account'] == _email && mail['folder'] == folder.name)
-          _summary(mail),
+        if (mail['account'] == _email && _isIn(folder, mail)) _summary(mail),
     ]..sort((a, b) => b.date.compareTo(a.date));
     return lines.skip(page * pageSize).take(pageSize).toList();
   }
@@ -210,12 +222,21 @@ class _SampleBackend implements MailBackend {
       if (ids.contains(mail['id'])) {
         mail['folder'] = place.name;
       } else if (mail['folder'] == Place.trash.name) {
-        // The browser gives little room, and nothing brings these back.
+        // The browser gives little room: what was deleted before this keeps
+        // no files.
         mail.remove('files');
       }
     }
     await _mailbox.save();
     return ids;
+  }
+
+  @override
+  Future<void> star(List<String> ids, {required bool on}) async {
+    for (final id in ids) {
+      (await _find(id))['starred'] = on;
+    }
+    await _mailbox.save();
   }
 
   @override
@@ -231,9 +252,10 @@ class _SampleBackend implements MailBackend {
   Future<void> send(Draft draft) => _mailbox.send(_email, draft);
 }
 
-const List<(String, Address, String, String)> _firstMails = [
+const List<(String, Folder, Address, String, String)> _firstMails = [
   (
     _home,
+    Folder.inbox,
     Address('hello@example.com', 'Mail'),
     'Welcome to the sample mailbox',
     'All mail here is made up, so you can try everything.\n\n'
@@ -245,6 +267,7 @@ const List<(String, Address, String, String)> _firstMails = [
   ),
   (
     _work,
+    Folder.inbox,
     Address('marek@example.org', 'Marek Lis'),
     'Room for Tuesday',
     'Hi Ola,\n\nthe big room is taken on Tuesday. Is the small one on the '
@@ -252,6 +275,7 @@ const List<(String, Address, String, String)> _firstMails = [
   ),
   (
     _home,
+    Folder.inbox,
     Address('kasia@example.com', 'Kasia'),
     'Lunch on Friday?',
     'Hi,\n\nthe usual place at 13:00? They have a new menu:\n'
@@ -259,6 +283,7 @@ const List<(String, Address, String, String)> _firstMails = [
   ),
   (
     _home,
+    Folder.inbox,
     Address('library@example.com', 'City Library'),
     'Your book is due in three days',
     'Please return "A Field Guide to Clouds" by the end of the week, or '
@@ -266,8 +291,23 @@ const List<(String, Address, String, String)> _firstMails = [
   ),
   (
     _work,
+    Folder.inbox,
     Address('it@example.org', 'IT help desk'),
     'Printer on the second floor works again',
     'The part arrived this morning. Thank you for waiting.\n',
+  ),
+  (
+    _home,
+    Folder.archive,
+    Address('trains@example.com', 'Railway'),
+    'Your ticket to Gdynia',
+    'Coach 7, seat 41, by the window. Show this mail to the conductor.\n',
+  ),
+  (
+    _home,
+    Folder.spam,
+    Address('winner@example.net', 'Lucky Draw'),
+    'You have won a lawn mower',
+    'Send us only your address, your birthday and the name of your cat.\n',
   ),
 ];

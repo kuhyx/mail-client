@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:design_system/design_system.dart';
 import 'package:mail_client/app/add_account_page.dart';
 import 'package:mail_client/app/compose_page.dart';
+import 'package:mail_client/app/folders.dart';
 import 'package:mail_client/app/mailbox_model.dart';
 import 'package:mail_client/app/menu.dart';
 import 'package:mail_client/app/message_body.dart';
@@ -79,11 +80,11 @@ class _HomePageState extends State<HomePage> {
     });
     final (:count, :waiting, :problem, :undo) = await _model.move(lines, place);
     String what(int count) => count == 1 ? 'Message' : '$count messages';
-    final where = place == Place.trash ? 'moved to the trash' : 'archived';
     if (!mounted) return;
     final news = [
-      if (count > 0) '${what(count)} $where.',
-      if (waiting > 0) '${what(waiting)} will be $where once you are online.',
+      if (count > 0) '${what(count)} ${place.done}.',
+      if (waiting > 0)
+        '${what(waiting)} will be ${place.done} once you are online.',
       ?problem,
     ].join(' ');
     final action = undo == null
@@ -104,6 +105,11 @@ class _HomePageState extends State<HomePage> {
     } on Object catch (error) {
       if (mounted) showError(context, problemText(error));
     }
+  }
+
+  Future<void> _star(List<MailSummary> lines, {required bool on}) async {
+    final problem = await _model.star(lines, on: on);
+    if (problem != null && mounted) showError(context, problem);
   }
 
   void _add() => _push(
@@ -140,13 +146,19 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _model,
     builder: (context, _) {
-      final folder = _model.folder == Folder.inbox ? 'Inbox' : 'Sent';
+      final Folder(:title, :moves, :hasStars) = _model.folder;
       final hasAccounts = _model.accounts.isNotEmpty;
       final lines = _model.messages;
       final picked = [
         for (final line in lines)
           if (_picked.contains(line.key)) line,
       ];
+      final unstarred = picked.any((line) => !line.starred);
+      IconButton mover(Place place) => IconButton(
+        onPressed: () => _move(picked, place),
+        tooltip: place.actionOnSelected,
+        icon: Icon(place.icon),
+      );
       final selectAll = IconButton(
         onPressed: () => setState(
           () => _picked.addAll([for (final line in lines) line.key]),
@@ -162,27 +174,33 @@ class _HomePageState extends State<HomePage> {
                   tooltip: 'Clear selection',
                   icon: const Icon(Icons.close),
                 ),
-                title: Text('${picked.length} selected'),
+                // More would not fit beside the buttons on a phone.
+                title: Text(
+                  '${picked.length}',
+                  semanticsLabel: '${picked.length} selected',
+                ),
                 actions: [
-                  if (_model.folder == Folder.inbox)
+                  ...moves.take(moves.length - 1).map(mover),
+                  if (hasStars)
                     IconButton(
-                      onPressed: () => _move(picked, Place.archive),
-                      tooltip: 'Archive selected',
-                      icon: const Icon(Icons.archive_outlined),
+                      onPressed: () {
+                        setState(_picked.clear);
+                        unawaited(_star(picked, on: unstarred));
+                      },
+                      tooltip: unstarred
+                          ? 'Star selected'
+                          : 'Remove star from selected',
+                      icon: Icon(unstarred ? Icons.star_outline : Icons.star),
                     ),
                   // Where it is in the other bar: a second tap there
                   // must not move anything.
                   selectAll,
-                  IconButton(
-                    onPressed: () => _move(picked, Place.trash),
-                    tooltip: 'Delete selected',
-                    icon: const Icon(Icons.delete_outline),
-                  ),
+                  mover(moves.last),
                 ],
               )
             : AppBar(
                 title: Text(
-                  _model.only == null ? folder : '$folder · ${_model.only}',
+                  _model.only == null ? title : '$title · ${_model.only}',
                 ),
                 actions: [
                   if (lines.isNotEmpty) selectAll,
@@ -237,6 +255,7 @@ class _HomePageState extends State<HomePage> {
         picked: _picked,
         onPick: _pick,
         onMove: (line, place) => _move([line], place),
+        onStar: (line) => _star([line], on: !line.starred),
       );
       if (!wide) return list;
       return Row(

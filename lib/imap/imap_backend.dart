@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:enough_mail/enough_mail.dart' as em;
 import 'package:mail_client/core/backend.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:mail_client/imap/attachments.dart';
 import 'package:mail_client/imap/background_mail.dart';
+
+// So much of "All Mail" is searched at first; most lists are full after that.
+const _firstLook = 1000;
 
 /// Gmail over IMAP and SMTP.
 ///
@@ -140,6 +144,7 @@ class ImapBackend implements MailBackend {
       Place.sent => (em.MailboxFlag.sent, 'sent'),
       // Gmail's archive is "All Mail", which holds the inbox too.
       Place.archive => (em.MailboxFlag.all, 'archived'),
+      Place.spam => (em.MailboxFlag.junk, 'spam'),
       Place.trash => (em.MailboxFlag.trash, 'deleted'),
     };
     final boxes = await client.listMailboxes(recursive: true);
@@ -160,22 +165,61 @@ class ImapBackend implements MailBackend {
   Future<List<MailSummary>> list(Folder folder, {int page = 0}) => _imap((
     client,
   ) async {
-    final place = Place.values.byName(folder.name);
+    // Gmail has a folder for starred mail too, but a message leaves it with
+    // its star, and then its id there would lead nowhere.
+    final (place, search) = switch (folder) {
+      Folder.starred => (Place.archive, 'FLAGGED'),
+      Folder.archive => (Place.archive, 'X-GM-RAW "in:archive -in:sent"'),
+      _ => (Place.values.byName(folder.name), null),
+    };
     final box = await _open(client, place);
-    final end = box.messagesExists - page * pageSize;
-    if (end < 1) return [];
-    final start = end > pageSize ? end - pageSize + 1 : 1;
-    final result = await client.fetchMessages(
-      em.MessageSequence.fromRange(start, end),
-      '(UID FLAGS ENVELOPE)',
-    );
+    final em.MessageSequence these;
+    if (search != null) {
+      final found = await _search(client, box.messagesExists, search, page);
+      if (found.isEmpty) return [];
+      these = em.MessageSequence.fromIds(found);
+    } else {
+      final end = box.messagesExists - page * pageSize;
+      if (end < 1) return [];
+      these = em.MessageSequence.fromRange(max(1, end - pageSize + 1), end);
+    }
+    final result = await client.fetchMessages(these, '(UID FLAGS ENVELOPE)');
     return [
       for (final message in result.messages.reversed) _summary(place, message),
     ];
   });
 
+  // The numbers of the messages on this [page] of what [search] finds, oldest
+  // first. The newest of all [count] messages are looked at first: going
+  // through a whole mailbox takes the server long.
+  Future<List<int>> _search(
+    em.ImapClient client,
+    int count,
+    String search,
+    int page,
+  ) async {
+    var found = <int>[];
+    var end = count;
+    var look = _firstLook;
+    while (end > 0 && found.length < (page + 1) * pageSize) {
+      final start = max(1, end - look + 1);
+      final result = await client.searchMessages(
+        searchCriteria: '$start:$end $search',
+      );
+      found = [...?result.matchingSequence?.toList(), ...found]..sort();
+      end = start - 1;
+      look *= 8;
+    }
+    final last = max(0, found.length - page * pageSize);
+    return found.sublist(max(0, last - pageSize), last);
+  }
+
   MailSummary _summary(Place place, em.MimeMessage message) {
     final from = _addresses(message.from);
+    // Flags ignore case (RFC 9051); the package's isSeen does not.
+    final flags = {
+      for (final flag in message.flags ?? const <String>[]) flag.toLowerCase(),
+    };
     return MailSummary(
       account: account.email,
       id: '${place.name}:${message.uid}',
@@ -183,10 +227,9 @@ class ImapBackend implements MailBackend {
       to: _addresses(message.to),
       subject: message.decodeSubject() ?? '',
       date: message.decodeDate() ?? DateTime.fromMillisecondsSinceEpoch(0),
-      // Flags ignore case (RFC 9051); the package's isSeen does not.
-      unread: !(message.flags ?? const []).any(
-        (flag) => flag.toLowerCase() == r'\seen',
-      ),
+      unread: !flags.contains(r'\seen'),
+      starred: flags.contains(r'\flagged'),
+      mark: message.getHeaderValue('message-id') ?? '',
     );
   }
 
@@ -231,21 +274,40 @@ class ImapBackend implements MailBackend {
     });
   }
 
+  List<(Place, em.MessageSequence)> _byPlace(List<String> ids) {
+    final uids = <Place, List<int>>{};
+    for (final (place, uid) in ids.map(_parse)) {
+      (uids[place] ??= []).add(uid);
+    }
+    return [
+      for (final MapEntry(key: place, value: list) in uids.entries)
+        (place, em.MessageSequence.fromIds(list, isUid: true)),
+    ];
+  }
+
+  @override
+  Future<void> star(List<String> ids, {required bool on}) =>
+      _imap((client) async {
+        for (final (place, these) in _byPlace(ids)) {
+          await _open(client, place);
+          on
+              ? await client.uidMarkFlagged(these)
+              : await client.uidMarkUnflagged(these);
+        }
+      });
+
   @override
   Future<List<String>> move(List<String> ids, Place place) => _imap((
     client,
   ) async {
-    final uids = <Place, List<int>>{};
-    for (final (from, uid) in ids.map(_parse)) {
-      (uids[from] ??= []).add(uid);
-    }
+    final sorted = _byPlace(ids);
     final target = await _find(client, place);
     final moved = <String>[];
-    for (final MapEntry(key: from, value: list) in uids.entries) {
+    for (final (from, these) in sorted) {
       await _open(client, from);
-      final these = em.MessageSequence.fromIds(list, isUid: true);
-      // Nothing leaves "All Mail" but for the trash.
-      final result = from == Place.archive && place != Place.trash
+      // Nothing leaves "All Mail" but for the trash and spam.
+      final stays = place != Place.trash && place != Place.spam;
+      final result = from == Place.archive && stays
           ? await client.uidCopy(these, targetMailbox: target)
           : await client.uidMove(these, targetMailbox: target);
       final there = result.responseCodeCopyUid?.targetSequence.toList();

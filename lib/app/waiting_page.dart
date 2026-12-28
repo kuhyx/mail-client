@@ -1,5 +1,6 @@
 import 'package:design_system/design_system.dart';
 import 'package:mail_client/app/compose_page.dart';
+import 'package:mail_client/app/folders.dart';
 import 'package:mail_client/app/mailbox_model.dart';
 import 'package:mail_client/core/changes.dart';
 import 'package:mail_client/core/models.dart';
@@ -65,15 +66,15 @@ class WaitingPage extends StatelessWidget {
   }
 
   static String _what(Change change) => switch (change) {
-    MoveChange(place: Place.archive) => 'Archive',
     MoveChange(place: Place.trash) => 'Move to the trash',
-    MoveChange() => 'Move back',
+    MoveChange(:final place) => place.action,
+    StarChange(:final on) => on ? 'Star' : 'Remove star',
     _ => 'Send',
   };
 
   static String _which(Change change) => [
-    if (change is MoveChange)
-      for (final line in change.lines) line.subject,
+    if (change case MoveChange(:final lines) || StarChange(:final lines))
+      for (final line in lines) line.subject,
     if (change is SendChange) ...[
       change.draft.subject,
       'To: ${change.draft.recipients.join(', ')}',

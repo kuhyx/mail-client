@@ -1,7 +1,7 @@
 name: mail_client
 description: "Read and send Gmail and Proton Mail, on Linux and Android."
 publish_to: 'none'
-version: 0.2.0+10
+version: 0.3.0+11
 
 environment:
   sdk: ^3.14.3

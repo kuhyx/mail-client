@@ -54,8 +54,10 @@ void main() {
     // Below the status bar: one row, then the subject, then the mail.
     final body = tester.getRect(find.byType(MessageBody));
     expect(tester.getRect(find.byType(AppBar)).bottom, 106);
-    expect(tester.getRect(find.text('Subject 1')).top, 106);
-    expect(body.top, 130);
+    // The star is as high as a finger, so the subject stands in its middle.
+    expect(tester.getRect(find.byTooltip('Star')).height, 48);
+    expect(tester.getRect(find.text('Subject 1')).top, 120);
+    expect(body.top, 158);
     // A design has the whole width; text keeps away from the edges.
     expect((body.left, body.right), (0, 400));
     final text = tester.getRect(find.textContaining('Three'));

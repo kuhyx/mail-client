@@ -18,6 +18,18 @@ typedef _Opened = ({
   MimeMessage? mime,
 });
 
+// Proton has labels in place of folders, and a star is one of them.
+const _starLabel = '10';
+
+String _labelOf(Folder folder) => switch (folder) {
+  Folder.inbox => '0',
+  Folder.starred => _starLabel,
+  Folder.sent => '7',
+  Folder.archive => '6',
+  Folder.spam => '4',
+  Folder.trash => '3',
+};
+
 /// Proton Mail through its own API, decrypted on this device.
 class ProtonBackend implements MailBackend {
   /// [account] comes from [protonLogin]; renewed tokens go to the accounts.
@@ -54,7 +66,7 @@ class ProtonBackend implements MailBackend {
       '/mail/v4/messages',
       headers: {'x-http-method-override': 'GET'},
       body: {
-        'LabelID': folder == Folder.inbox ? '0' : '7',
+        'LabelID': _labelOf(folder),
         'Page': page,
         'PageSize': pageSize,
         'Sort': 'Time',
@@ -75,6 +87,7 @@ class ProtonBackend implements MailBackend {
     subject: json['Subject'] as String,
     date: DateTime.fromMillisecondsSinceEpoch((json['Time'] as int) * 1000),
     unread: json['Unread'] == 1,
+    starred: (json['LabelIDs'] as List?)?.contains(_starLabel) ?? false,
   );
 
   Address _person(Object? json) => switch (json) {
@@ -175,21 +188,23 @@ class ProtonBackend implements MailBackend {
 
   @override
   Future<List<String>> move(List<String> ids, Place place) async {
-    final label = switch (place) {
-      Place.inbox => '0',
-      Place.trash => '3',
-      Place.archive => '6',
-      Place.sent => '7',
-    };
+    await _label('label', _labelOf(Folder.values.byName(place.name)), ids);
+    return ids;
+  }
+
+  @override
+  Future<void> star(List<String> ids, {required bool on}) =>
+      _label(on ? 'label' : 'unlabel', _starLabel, ids);
+
+  Future<void> _label(String what, String label, List<String> ids) async {
     // Proton takes 150 at a time.
     for (var at = 0; at < ids.length; at += 100) {
       await _api.call(
         'PUT',
-        '/mail/v4/messages/label',
+        '/mail/v4/messages/$what',
         body: {'LabelID': label, 'IDs': ids.skip(at).take(100).toList()},
       );
     }
-    return ids;
   }
 
   @override

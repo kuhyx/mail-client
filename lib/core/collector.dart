@@ -20,11 +20,15 @@ const _pagesPerNote = 20;
 // A service that refuses to go on is left alone for a while.
 const _breather = Duration(minutes: 30);
 
+/// The folders that come to the device as a whole. The others are read page by
+/// page, when somebody looks at them.
+const List<Folder> wholeFolders = [Folder.inbox, Folder.sent];
+
 // In the notes of an account: the day each folder was compared as a whole.
 const _swept = 'swept';
 
 /// Brings whole mailboxes to this device, in the background: first the lists
-/// of all folders, then the messages with their files.
+/// of [wholeFolders], then the messages with their files.
 class Collector {
   /// Fills what `feed` returns, which is null for an account that is gone,
   /// from what `mail` opens. `onNews` is called when a list has changed, and
@@ -76,7 +80,7 @@ class Collector {
 
   /// The server made [change], so the lists can say so from now on.
   void apply(Change change) {
-    for (final feed in _feeds(change.account)) {
+    for (final feed in _feeds(change.account, Folder.values)) {
       feed.apply(change);
       unawaited(keep(change.account, feed));
     }
@@ -89,13 +93,16 @@ class Collector {
     return {'messages': lines.length, 'here': await _saved.count(lines)};
   }
 
-  List<Feed> _feeds(String email) => [
-    for (final folder in Folder.values) ?_feed(email, folder),
+  List<Feed> _feeds(String email, [List<Folder> folders = wholeFolders]) => [
+    for (final folder in folders) ?_feed(email, folder),
   ];
 
-  // Of all folders, newest first.
-  List<MailSummary> _lines(String email) =>
-      [for (final feed in _feeds(email)) ...feed.lines]
+  // Of all these folders, newest first.
+  List<MailSummary> _lines(
+    String email, [
+    List<Folder> folders = wholeFolders,
+  ]) =>
+      [for (final feed in _feeds(email, folders)) ...feed.lines]
         ..sort((a, b) => b.date.compareTo(a.date));
 
   Future<void> _download(String email) async {
@@ -108,11 +115,12 @@ class Collector {
   }
 
   // Deletes what left the mailbox. While a list has an open end nobody knows
-  // what belongs to it.
+  // what belongs to it. What was opened in one of the other folders stays as
+  // long as it is in the list there.
   Future<void> _prune(String email) async {
     final feeds = _feeds(email);
     if (feeds.isEmpty || feeds.any((feed) => feed.more)) return;
-    final lines = _lines(email);
+    final lines = _lines(email, Folder.values);
     final now = Object.hashAll([for (final line in lines) line.key]);
     if (_pruned[email] == now) return;
     _pruned[email] = now;

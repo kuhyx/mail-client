@@ -123,6 +123,28 @@ void main() {
     expect(store.prunes, 1);
   });
 
+  test('keeps what was opened in the other folders', () async {
+    fill(2);
+    final old = line(a, 'old');
+    final starred = line(a, 'far', starred: true);
+    backend.pages[Folder.archive] = [
+      [old],
+    ];
+    feeds[Folder.archive]!.lines = [old];
+    feeds[Folder.starred]!.lines = [starred];
+    await store.keepMessage(old, MailMessage(summary: old));
+    final lost = line(a, 'lost');
+    await store.keepMessage(lost, MailMessage(summary: lost));
+    await collector.collect(a);
+    // Nobody asks for all of these folders, or for messages nobody opened.
+    expect(backend.asked.map((page) => page.$1).toSet(), {...wholeFolders});
+    expect(await collector.count(a), {'messages': 2, 'here': 2});
+    expect(store.prunes, 1);
+    expect(await store.message(old), isNotNull);
+    expect(await store.message(starred), isNull);
+    expect(await store.message(lost), isNull);
+  });
+
   test('looks for news now and then, and at all pages once a day', () async {
     fill(400);
     await collector.collect(a);

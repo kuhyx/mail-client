@@ -230,4 +230,31 @@ void main() {
     expect(model.waiting, isEmpty);
     expect(model.offline, isFalse);
   });
+
+  test('stars wait for a connection too', () async {
+    one.pages[Folder.starred] = [];
+    await start();
+    world.connect(on: false);
+    await model.refresh();
+    final first = model.messages.first;
+    expect(await model.star([first], on: true), isNull);
+    expect(model.messages.map((line) => line.starred), [true, false, false]);
+    await model.show(Folder.starred);
+    expect(ids(), ['1']);
+    expect(model.waiting.single, isA<StarChange>());
+    expect(await model.star([first], on: false), isNull);
+    expect(model.messages.single.starred, isFalse);
+    expect(await model.star([first], on: true), isNull);
+
+    // Also when the app was closed meanwhile.
+    await start();
+    expect(model.messages.first.starred, isTrue);
+    world.connect(on: true);
+    await model.retry();
+    await pumpEventQueue();
+    expect(one.stars, [('1', true), ('1', false), ('1', true)]);
+    expect(model.waiting, isEmpty);
+    await model.show(Folder.starred);
+    expect(ids(), ['1']);
+  });
 }

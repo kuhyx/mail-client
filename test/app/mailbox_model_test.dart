@@ -233,4 +233,135 @@ void main() {
     model.dispose();
     await late;
   });
+
+  group('stars and the other folders', () {
+    late MailSummary first;
+    late MailSummary other;
+
+    setUp(() async {
+      first = line(a, '1', minute: 9);
+      other = line(b, '2', minute: 8);
+      one.pages
+        ..[Folder.inbox] = [
+          [first],
+        ]
+        ..[Folder.starred] = [];
+      two.pages
+        ..[Folder.inbox] = [
+          [other],
+        ]
+        ..[Folder.starred] = [];
+      await model.start();
+      await pumpEventQueue();
+    });
+
+    test('gives stars at once and lists what has one', () async {
+      final gate = one.gate = Completer();
+      final star = model.star([first, other], on: true);
+      expect(model.messages.map((line) => line.starred), [true, true]);
+      expect(model.latest(first).starred, isTrue);
+      gate.complete();
+      expect(await star, isNull);
+      expect(model.messages.map((line) => line.starred), [true, true]);
+
+      await model.show(Folder.starred);
+      expect(ids(), ['1', '2']);
+      // A slip can be put right: it stays until the next look.
+      expect(await model.star([first], on: false), isNull);
+      expect(model.messages.map((line) => line.starred), [false, true]);
+      await model.refresh();
+      expect(ids(), ['2']);
+      expect(model.latest(first), first);
+      expect(one.stars, [('1', true), ('1', false)]);
+    });
+
+    test('takes a star back that the server refused', () async {
+      one.failure = const MailException('Not today.');
+      expect(await model.star([first, other], on: true), 'Not today.');
+      expect(model.messages.map((line) => line.starred), [false, true]);
+      expect(model.waiting, isEmpty);
+    });
+
+    test('a list on its way does not lose a new star', () async {
+      final gate = one.gate = Completer();
+      final list = model.refresh();
+      final star = model.star([first], on: true);
+      gate.complete();
+      await Future.wait([list, star]);
+      await pumpEventQueue();
+      expect(model.latest(first).starred, isTrue);
+    });
+
+    test('a message leaves the folders where it is called otherwise', () async {
+      final here = line(a, 'inbox:1', mark: '<1@x>', starred: true);
+      one.pages
+        ..[Folder.inbox] = [
+          [here],
+        ]
+        ..[Folder.starred] = [
+          [line(a, 'archive:7', mark: '<1@x>', starred: true)],
+        ];
+      await model.show(Folder.starred, only: a);
+      expect(ids(), ['archive:7']);
+      await model.show(Folder.inbox, only: a);
+      await model.move([here], Place.trash);
+      // Starred was not asked for again yet.
+      one.gate = Completer();
+      unawaited(model.show(Folder.starred, only: a));
+      expect(ids(), isEmpty);
+      one.gate!.complete();
+      await pumpEventQueue();
+    });
+
+    test('brings mail back from the trash, and there again', () async {
+      await model.move([first], Place.trash);
+      one.pages[Folder.trash] = [
+        [first],
+      ];
+      await model.show(Folder.trash);
+      expect(ids(), ['1']);
+      final moved = await model.move(model.messages, Place.inbox);
+      expect(ids(), isEmpty);
+      await model.show(Folder.inbox);
+      expect(ids(), ['1', '2']);
+      await model.show(Folder.trash);
+      expect(await moved.undo!(), isTrue);
+      await pumpEventQueue();
+      expect(ids(), ['1']);
+    });
+
+    test('nobody knows where starred mail came from', () async {
+      await model.star([first], on: true);
+      await model.show(Folder.starred);
+      final moved = await model.move(model.messages, Place.trash);
+      expect(moved.count, 1);
+      expect(moved.undo, isNull);
+      expect(ids(), isEmpty);
+    });
+
+    test('starts again from the first page of a long folder', () async {
+      one.pages[Folder.trash] = [page(a, 1000), page(a, 970)];
+      await model.show(Folder.trash);
+      await model.more();
+      expect(ids(), hasLength(60));
+      await model.show(Folder.inbox);
+      // An old one is deleted for good meanwhile.
+      one.pages[Folder.trash]!.last.removeAt(3);
+      await model.show(Folder.trash);
+      expect(ids(), hasLength(30));
+      await model.more();
+      expect(ids(), hasLength(59));
+    });
+
+    test('spam does not hear that somebody reads it', () async {
+      final source = Uri.parse('https://x.pl/a.png');
+      Future<Uint8List> fetch() async => Uint8List(2);
+      expect(await model.picture(first, source, fetch), hasLength(2));
+      await model.show(Folder.spam);
+      await expectLater(
+        model.picture(other, source, () => fail('Spam asked for a picture.')),
+        throwsA(isA<MailException>()),
+      );
+    });
+  });
 }

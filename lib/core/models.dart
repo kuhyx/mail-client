@@ -3,13 +3,25 @@ library;
 
 import 'dart:typed_data';
 
-/// The two folders the client shows.
+/// The folders the client shows, in the order of its menu.
 enum Folder {
   /// Received mail.
   inbox,
 
+  /// Mail with a star, wherever else it is.
+  starred,
+
   /// Mail sent from the account.
   sent,
+
+  /// Received mail that is kept, but out of the inbox.
+  archive,
+
+  /// What the service or the user took for junk.
+  spam,
+
+  /// Removed mail; the service deletes it after a while.
+  trash,
 }
 
 /// Where a message can be moved.
@@ -22,6 +34,9 @@ enum Place {
 
   /// Kept, but out of the inbox.
   archive,
+
+  /// Junk.
+  spam,
 
   /// Kept for a while, then deleted by the service.
   trash,
@@ -121,6 +136,8 @@ class MailSummary {
     required this.subject,
     required this.date,
     required this.unread,
+    this.starred = false,
+    this.mark = '',
   });
 
   /// The address of the account it was found in.
@@ -144,18 +161,35 @@ class MailSummary {
   /// Whether it is still marked unread.
   final bool unread;
 
+  /// Whether the user gave it a star.
+  final bool starred;
+
+  /// What it is called in all folders, where [id] is another one in each;
+  /// empty when [id] is the same everywhere.
+  final String mark;
+
   /// What tells it from all other messages of all accounts.
   (String, String) get key => (account, id);
 
+  /// What tells the message from all others, whatever folder it was found in.
+  (String, String) get same => (account, mark.isEmpty ? id : mark);
+
   /// The same line, marked as read.
-  MailSummary asRead() => MailSummary(
+  MailSummary asRead() => _with(unread: false);
+
+  /// The same line with a star, or without one.
+  MailSummary withStar({required bool on}) => _with(starred: on);
+
+  MailSummary _with({bool? unread, bool? starred}) => MailSummary(
     account: account,
     id: id,
     from: from,
     to: to,
     subject: subject,
     date: date,
-    unread: false,
+    unread: unread ?? this.unread,
+    starred: starred ?? this.starred,
+    mark: mark,
   );
 
   /// For the command line.
@@ -167,6 +201,7 @@ class MailSummary {
     'subject': subject,
     'date': date.toUtc().toIso8601String(),
     'unread': unread,
+    'starred': starred,
   };
 }
 

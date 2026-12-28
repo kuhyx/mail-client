@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:design_system/design_system.dart';
 import 'package:mail_client/app/file_dialogs.dart';
 import 'package:mail_client/app/file_view.dart';
+import 'package:mail_client/app/folders.dart';
 import 'package:mail_client/app/mailbox_model.dart';
 import 'package:mail_client/app/message_body.dart';
 import 'package:mail_client/app/message_files.dart';
@@ -57,6 +58,9 @@ class _ReaderState extends State<Reader> {
   final _previews = <int, Future<AttachedFile>>{};
   MessageFiles? _files;
   bool _busy = false;
+
+  // Remembers the star of a message that has left the list.
+  late MailSummary _line = widget.line;
   bool _details = false;
 
   @override
@@ -84,6 +88,15 @@ class _ReaderState extends State<Reader> {
     setState(() {
       _message = _load();
     });
+  }
+
+  Future<void> _star({required bool on}) async {
+    final screen = Navigator.of(context).context;
+    setState(() => _line = _line.withStar(on: on));
+    final problem = await widget.model.star([widget.line], on: on);
+    if (problem == null) return;
+    if (mounted) setState(() => _line = _line.withStar(on: !on));
+    if (screen.mounted) showError(screen, problem);
   }
 
   Future<void> _save(MessageFiles files, int index) async {
@@ -172,17 +185,12 @@ class _ReaderState extends State<Reader> {
           tooltip: 'Reply',
           icon: const Icon(Icons.reply),
         ),
-        if (widget.model.folder == Folder.inbox)
+        for (final place in widget.model.folder.moves)
           IconButton(
-            onPressed: once((_) => widget.onMove(Place.archive)),
-            tooltip: 'Archive',
-            icon: const Icon(Icons.archive_outlined),
+            onPressed: once((_) => widget.onMove(place)),
+            tooltip: place.action,
+            icon: Icon(place.icon),
           ),
-        IconButton(
-          onPressed: once((_) => widget.onMove(Place.trash)),
-          tooltip: 'Delete',
-          icon: const Icon(Icons.delete_outline),
-        ),
       ],
     );
   }
@@ -245,13 +253,20 @@ class _ReaderState extends State<Reader> {
         spacing: AppSpacing.xs,
         children: [
           _inset([
-            SelectableText(
-              subject.isEmpty ? '(no subject)' : subject,
-              style: const TextStyle(
-                fontSize: AppTextSize.body,
-                fontWeight: FontWeight.w700,
-                height: 1.25,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: SelectableText(
+                    subject.isEmpty ? '(no subject)' : subject,
+                    style: const TextStyle(
+                      fontSize: AppTextSize.body,
+                      fontWeight: FontWeight.w700,
+                      height: 1.25,
+                    ),
+                  ),
+                ),
+                if (widget.model.folder.hasStars) _starButton(),
+              ],
             ),
             if (_details) _people(files.message),
           ]),
@@ -277,6 +292,20 @@ class _ReaderState extends State<Reader> {
       ),
     );
   }
+
+  // The list beside it can change the star too.
+  Widget _starButton() => ListenableBuilder(
+    listenable: widget.model,
+    builder: (context, _) {
+      final Reader(:model) = widget;
+      final MailSummary(:starred) = model.latest(_line);
+      return StarButton(
+        starred: starred,
+        onPressed: () => _star(on: !starred),
+        color: Theme.of(context).colorScheme.primary,
+      );
+    },
+  );
 
   Widget _inset(List<Widget> children) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),

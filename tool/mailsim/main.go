@@ -45,6 +45,7 @@ func main() {
 		must(user.Create("INBOX", nil))
 		must(user.Create("Sent", nil))
 		must(user.Create("Trash", nil))
+		must(user.Create("Spam", nil))
 		must(user.Create("All Mail", nil))
 		mem.AddUser(user)
 		users[name] = user
@@ -58,7 +59,7 @@ func main() {
 		Caps:         imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapMove: {}},
 		InsecureAuth: true,
 	})
-	go func() { log.Fatal(imapSrv.Serve(imapLn)) }()
+	go func() { log.Fatal(imapSrv.Serve(gmailListener{imapLn})) }()
 
 	smtpLn := listen()
 	smtpSrv := smtp.NewServer(smtp.BackendFunc(func(*smtp.Conn) (smtp.Session, error) {
@@ -119,7 +120,7 @@ func (gmailSession) List(w *imapserver.ListWriter, _ string, _ []string, _ *imap
 	}
 	for name, attr := range map[string]imap.MailboxAttr{
 		"Sent": imap.MailboxAttrSent, "Trash": imap.MailboxAttrTrash,
-		"All Mail": imap.MailboxAttrAll,
+		"All Mail": imap.MailboxAttrAll, "Spam": imap.MailboxAttrJunk,
 	} {
 		if err := w.WriteList(&imap.ListData{
 			Mailbox: name, Delim: '/', Attrs: []imap.MailboxAttr{attr},
@@ -128,6 +129,29 @@ func (gmailSession) List(w *imapserver.ListWriter, _ string, _ []string, _ *imap
 		}
 	}
 	return nil
+}
+
+// gmailListener has its connections understand the one search of Gmail's own
+// that the app makes. Here "All Mail" holds nothing but archived mail, so that
+// search finds all of it: every message lacks the keyword put in its place.
+type gmailListener struct{ net.Listener }
+
+func (l gmailListener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	return gmailConn{conn}, err
+}
+
+type gmailConn struct{ net.Conn }
+
+var (
+	gmailSearch = []byte(`X-GM-RAW "in:archive -in:sent"`)
+	plainSearch = []byte(`UNKEYWORD $NeverUsedInAllMail0`)
+)
+
+func (c gmailConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	copy(p[:n], bytes.ReplaceAll(p[:n], gmailSearch, plainSearch))
+	return n, err
 }
 
 // session is one SMTP connection.

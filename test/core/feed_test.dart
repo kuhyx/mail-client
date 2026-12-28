@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mail_client/core/backend.dart';
+import 'package:mail_client/core/changes.dart';
 import 'package:mail_client/core/feed.dart';
 import 'package:mail_client/core/models.dart';
 
@@ -263,6 +264,78 @@ void main() {
       await sweep();
       expect(_ids(feed.lines), _ids(server.lines), reason: '$seed');
     }
+  });
+
+  test('sees a star another device gave', () async {
+    await all(100);
+    server.lines[50] = server.lines[50].withStar(on: true);
+    await sweep();
+    expect(feed.lines[50].starred, isTrue);
+    expect(news, 1);
+  });
+
+  test('knows a message by its mark in every folder', () {
+    final here = line('a@b.c', 'inbox:1', unread: true, mark: '<1@x>');
+    final there = line('a@b.c', 'archive:7', unread: true, mark: '<1@x>');
+    final other = line('a@b.c', 'inbox:7', unread: true, mark: '<7@x>');
+    feed = Feed(Folder.inbox)
+      ..lines = [here, other]
+      ..apply(ReadChange(there))
+      ..apply(StarChange([there], on: true));
+    expect(feed.lines.map((line) => line.unread), [false, true]);
+    expect(feed.lines.map((line) => line.starred), [true, false]);
+    feed.apply(MoveChange([there], Place.trash));
+    expect(feed.lines, [other]);
+  });
+
+  test('starred mail is there at once, and a slip can be put right', () {
+    final one = line('a@b.c', '1');
+    feed = Feed(Folder.starred)
+      ..lines = [line('a@b.c', '2', starred: true)]
+      ..apply(StarChange([one], on: true));
+    expect(_ids(feed.lines), ['1', '2']);
+    expect(feed.lines.first.starred, isTrue);
+    feed.apply(StarChange([one], on: false));
+    expect(_ids(feed.lines), ['1', '2']);
+    expect(feed.lines.first.starred, isFalse);
+    feed.apply(StarChange([one], on: true));
+    expect(_ids(feed.lines), ['1', '2']);
+
+    // Other folders do not get it.
+    final inbox = Feed(Folder.inbox)..apply(StarChange([one], on: true));
+    expect(inbox.lines, isEmpty);
+  });
+
+  test('a message leaves only the folders it is no longer in', () {
+    Set<Folder> left(Place place) => {
+      for (final folder in Folder.values)
+        if (MoveChange([line('a@b.c', '1')], place).leaves(folder)) folder,
+    };
+    const all = {...Folder.values};
+    expect(left(Place.trash), all.difference({Folder.trash}));
+    expect(left(Place.spam), all.difference({Folder.spam}));
+    expect(left(Place.inbox), {Folder.archive, Folder.spam, Folder.trash});
+    expect(left(Place.archive), {Folder.inbox, Folder.spam, Folder.trash});
+    expect(left(Place.sent), {Folder.trash});
+  });
+
+  test('starts again from the first page', () async {
+    server = _Server(100);
+    feed = Feed(Folder.trash);
+    await feed.refresh(server.page);
+    feed.restart();
+    expect(feed.lines, hasLength(30));
+    await feed.older(server.page);
+    feed
+      ..loading = Future.value()
+      ..restart();
+    expect(feed.lines, hasLength(60));
+    feed
+      ..loading = null
+      ..more = false
+      ..restart();
+    expect(feed.lines, hasLength(30));
+    expect(feed.more, isTrue);
   });
 
   test('older pages come one by one', () async {

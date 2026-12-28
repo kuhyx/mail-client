@@ -16,6 +16,10 @@ Set<String> _idsOf(Iterable<MailSummary> lines) => {
   for (final line in lines) line.id,
 };
 
+Set<(String, String)> _sameOf(Iterable<MailSummary> lines) => {
+  for (final line in lines) line.same,
+};
+
 /// What is loaded of one folder of one account.
 ///
 /// A page is a piece of the server's list without holes, so what is missing in
@@ -48,6 +52,14 @@ class Feed {
   /// The messages in the order of the server. That is mostly newest first, but
   /// an old message that was moved here lately comes early too.
   List<MailSummary> lines;
+
+  /// Forgets all but the first page. That is for a list nobody compares in the
+  /// background: what left the later pages would stay here for good.
+  void restart() {
+    if (loading != null || lines.length <= pageSize) return;
+    lines = [...lines.take(pageSize)];
+    more = true;
+  }
 
   /// Gets the newest messages with [fetch].
   Future<void> refresh(FetchPage fetch) async {
@@ -150,16 +162,28 @@ class Feed {
   /// Shows what the server did.
   void apply(Change change) {
     switch (change) {
-      case ReadChange(line: MailSummary(:final id)):
+      case ReadChange(line: MailSummary(:final same)):
         lines = [
           for (final line in lines)
-            if (line.id == id) line.asRead() else line,
+            if (line.same == same) line.asRead() else line,
         ];
-      case MoveChange(lines: final moved, leaves: true):
-        final gone = _idsOf(moved);
+      case StarChange(lines: final changed, :final on):
+        final these = _sameOf(changed);
+        final known = _sameOf(lines);
+        lines = [
+          if (on && folder == Folder.starred)
+            for (final line in changed)
+              if (!known.contains(line.same)) line.withStar(on: true),
+          // Without its star a message stays in this list until the next look
+          // at the server, so that a slip can be put right.
+          for (final line in lines)
+            if (these.contains(line.same)) line.withStar(on: on) else line,
+        ];
+      case MoveChange(lines: final moved) when change.leaves(folder):
+        final gone = _sameOf(moved);
         lines = [
           for (final line in lines)
-            if (!gone.contains(line.id)) line,
+            if (!gone.contains(line.same)) line,
         ];
       case _:
     }
@@ -180,7 +204,11 @@ class Feed {
   static bool _differ(List<MailSummary> a, List<MailSummary> b) {
     if (a.length != b.length) return true;
     for (var i = 0; i < a.length; i++) {
-      if (a[i].id != b[i].id || a[i].unread != b[i].unread) return true;
+      if (a[i].id != b[i].id ||
+          a[i].unread != b[i].unread ||
+          a[i].starred != b[i].starred) {
+        return true;
+      }
     }
     return false;
   }

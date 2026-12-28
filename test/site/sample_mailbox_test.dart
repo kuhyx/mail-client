@@ -76,6 +76,25 @@ void main() {
     expect(left.map((l) => l.id), isNot(contains(line.id)));
   });
 
+  test('has the other folders, and stars', () async {
+    final [home, _] = await open().accounts.load();
+    final backend = open().open(home);
+    final kept = (await backend.list(Folder.archive)).single;
+    final junk = (await backend.list(Folder.spam)).single;
+    expect(await backend.list(Folder.starred), isEmpty);
+    expect(await backend.list(Folder.trash), isEmpty);
+    await backend.star([kept.id, junk.id], on: true);
+
+    final again = open().open(home);
+    final line = (await again.list(Folder.starred)).single;
+    expect(line.id, kept.id);
+    expect(line.starred, isTrue);
+    await again.star([line.id], on: false);
+    expect(await again.list(Folder.starred), isEmpty);
+    await again.move([junk.id], Place.trash);
+    expect((await again.list(Folder.trash)).single.id, junk.id);
+  });
+
   test('keeps the sample accounts fixed', () async {
     final accounts = open().accounts;
     final [home, _] = await accounts.load();

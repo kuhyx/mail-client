@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:design_system/design_system.dart';
+import 'package:mail_client/app/folders.dart';
 import 'package:mail_client/app/mailbox_model.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:material_ui/material_ui.dart';
@@ -65,13 +66,10 @@ class Menu extends StatelessWidget {
     child: SafeArea(
       child: ListView(
         children: [
-          for (final (folder, name, icon) in const [
-            (Folder.inbox, 'Inbox', Icons.inbox),
-            (Folder.sent, 'Sent', Icons.send),
-          ])
+          for (final folder in Folder.values)
             ListTile(
-              leading: Icon(icon),
-              title: Text(name),
+              leading: Icon(folder.icon),
+              title: Text(folder.title),
               selected: model.folder == folder,
               onTap: () => _show(context, folder, model.only),
             ),

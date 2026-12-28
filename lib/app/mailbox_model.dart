@@ -5,6 +5,7 @@ import 'package:mail_client/core/backend.dart';
 import 'package:mail_client/core/changes.dart';
 import 'package:mail_client/core/collector.dart';
 import 'package:mail_client/core/feed.dart';
+import 'package:mail_client/core/merged.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:mail_client/core/outbox.dart';
 import 'package:mail_client/core/saved_mail.dart';
@@ -53,8 +54,9 @@ class MailboxModel extends ChangeNotifier {
   // Whoever made these is still waiting to hear what came of them.
   final _watched = <Change>{};
 
-  // Moved away. A list that was on its way at that time still holds them.
-  final _gone = <(String, String)>{};
+  // Moved away, by the folder they left. A list that was on its way at that
+  // time still holds them.
+  final _gone = <(Folder, (String, String))>{};
   Future<void>? _reading;
   bool _closed = false;
   late final Future<void> _alone = services.lock.hold();
@@ -110,39 +112,12 @@ class MailboxModel extends ChangeNotifier {
   bool get hasMore => _shown.any((e) => e.$2.more && e.$2.lines.isNotEmpty);
 
   /// The messages on screen, newest first.
-  ///
-  /// Accounts reach back differently far, so the list stops where the first
-  /// of them has more to load; otherwise older pages would fill in above.
-  List<MailSummary> get messages => _messages ??= _merged();
+  List<MailSummary> get messages =>
+      _messages ??= mergedMessages(_shown, _outbox.waiting);
 
-  List<MailSummary> _merged() {
-    DateTime? limit;
-    for (final (_, feed) in _shown) {
-      if (!feed.more || feed.lines.isEmpty) continue;
-      final dates = feed.lines.map((line) => line.date);
-      final oldest = dates.reduce((a, b) => a.isBefore(b) ? a : b);
-      if (limit == null || oldest.isAfter(limit)) limit = oldest;
-    }
-    // The server may not know yet what the user did.
-    final leaving = <(String, String)>{};
-    final read = <(String, String)>{};
-    for (final change in _outbox.waiting) {
-      switch (change) {
-        case MoveChange(leaves: true, problem: null, :final lines):
-          leaving.addAll([for (final line in lines) line.key]);
-        case ReadChange(:final line):
-          read.add(line.key);
-        case _:
-      }
-    }
-    return [
-      for (final (_, feed) in _shown)
-        for (final line in feed.lines)
-          if (!leaving.contains(line.key) &&
-              (limit == null || !line.date.isBefore(limit)))
-            if (read.contains(line.key)) line.asRead() else line,
-    ]..sort((a, b) => b.date.compareTo(a.date));
-  }
+  /// [line] as it is on screen now, or as it was when it is not there.
+  MailSummary latest(MailSummary line) =>
+      messages.where((other) => other.same == line.same).firstOrNull ?? line;
 
   /// Reads the accounts and the newest messages.
   ///
@@ -211,7 +186,7 @@ class MailboxModel extends ChangeNotifier {
   ) async {
     try {
       await work(feed, (page) => _backend(email).list(feed.folder, page: page));
-      if (_gone.isNotEmpty) feed.lines = _here(feed.lines);
+      if (_gone.isNotEmpty) feed.lines = _here(feed);
       feed.problem = null;
       unawaited(_collector.keep(email, feed));
       unawaited(_outbox.online(email));
@@ -230,7 +205,7 @@ class MailboxModel extends ChangeNotifier {
   void _news() {
     if (_gone.isNotEmpty) {
       for (final feed in _feeds.values) {
-        feed.lines = _here(feed.lines);
+        feed.lines = _here(feed);
       }
     }
     // Lists from now on are right, also about a message that was restored.
@@ -270,9 +245,9 @@ class MailboxModel extends ChangeNotifier {
     return _outbox.waiting.any((change) => change.problem == null);
   }
 
-  List<MailSummary> _here(List<MailSummary> lines) => [
-    for (final line in lines)
-      if (!_gone.contains(line.key)) line,
+  List<MailSummary> _here(Feed feed) => [
+    for (final line in feed.lines)
+      if (!_gone.contains((feed.folder, line.same))) line,
   ];
 
   // Kept open: a Proton mailbox remembers its unlocked keys.
@@ -284,6 +259,11 @@ class MailboxModel extends ChangeNotifier {
   Future<void> show(Folder folder, {String? only}) {
     this.folder = folder;
     this.only = only;
+    if (!wholeFolders.contains(folder)) {
+      for (final (_, feed) in _shown) {
+        feed.restart();
+      }
+    }
     return refresh();
   }
 
@@ -297,12 +277,17 @@ class MailboxModel extends ChangeNotifier {
 
   // The server made [change].
   void _done(Change change) {
-    if (change case MoveChange(:final lines, :final leaves)) {
-      final keys = [for (final line in lines) line.key];
-      leaves ? _gone.addAll(keys) : _gone.removeAll(keys);
+    if (change is MoveChange) {
+      for (final folder in Folder.values) {
+        final these = [for (final line in change.lines) (folder, line.same)];
+        change.leaves(folder) ? _gone.addAll(these) : _gone.removeAll(these);
+      }
     }
     _collector.apply(change);
-    if (change is MoveChange) unawaited(_refetch());
+    // A star needs no new list, but one on its way does not have it yet.
+    if (change is MoveChange || change is StarChange && loading) {
+      unawaited(_refetch());
+    }
   }
 
   // Makes [change] while the user looks on. When it is refused they are told
@@ -322,17 +307,32 @@ class MailboxModel extends ChangeNotifier {
     }
   }
 
+  // One list for each account.
+  static Iterable<List<MailSummary>> _byAccount(List<MailSummary> lines) => [
+    for (final email in {for (final line in lines) line.account})
+      [
+        for (final line in lines)
+          if (line.account == email) line,
+      ],
+  ];
+
+  /// Gives [lines] a star, or takes it from them; says what went wrong, if so.
+  Future<String?> star(List<MailSummary> lines, {required bool on}) async =>
+      _join(
+        await Future.wait([
+          for (final these in _byAccount(lines))
+            _attempt(StarChange(these, on: on)),
+        ]),
+      );
+
   /// Moves [lines] out of the folder on screen to [place].
   ///
   /// They leave the list at once, and come back when it fails.
   Future<Moved> move(List<MailSummary> lines, Place place) async {
-    final origin = Place.values.byName(folder.name);
+    // Starred mail is in some other folder; nobody told which one.
+    final origin = Place.values.asNameMap()[folder.name];
     final moves = [
-      for (final email in {for (final line in lines) line.account})
-        MoveChange([
-          for (final line in lines)
-            if (line.account == email) line,
-        ], place),
+      for (final these in _byAccount(lines)) MoveChange(these, place),
     ];
     final problems = await Future.wait(moves.map(_attempt));
     final made = [
@@ -346,7 +346,9 @@ class MailboxModel extends ChangeNotifier {
       count: count(done: true),
       waiting: count(done: false),
       problem: _join(problems),
-      undo: made.every((move) => move.done && move.there.isEmpty)
+      undo:
+          origin == null ||
+              made.every((move) => move.done && move.there.isEmpty)
           ? null
           : () => _moveBack(made, origin),
     );
@@ -387,12 +389,15 @@ class MailboxModel extends ChangeNotifier {
       _saved.file(line, index);
 
   /// The picture at [source] on the web, which the message [line] shows;
-  /// [fetch] gets it when it is not on this device.
+  /// [fetch] gets it when it is not on this device. Asking for one tells the
+  /// sender that somebody reads the mail, so spam gets none.
   Future<Uint8List> picture(
     MailSummary line,
     Uri source,
     Future<Uint8List> Function() fetch,
-  ) => _saved.picture(line, source, fetch);
+  ) async => folder == Folder.spam
+      ? throw const MailException('Spam shows no pictures from the web.')
+      : await _saved.picture(line, source, fetch);
 
   /// Sends [draft] from the account [email]; false when it goes out later,
   /// once there is a connection.

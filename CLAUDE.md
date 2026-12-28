@@ -54,6 +54,7 @@ one JSON command line over the same core. `README.md` says what it can do.
   `waiting_job.dart` with `WaitingJob.kt` finishes it and downloads mail on
   Android while the app is closed. All of Android shares one Flutter engine
   (`MailEngine.kt`), because two outboxes could send a mail twice.
+  `folders.dart` says how each folder looks and where its mail can go,
   `home_page.dart` shows one or two panes, `file_dialogs.dart` picks and
   saves files. `reader.dart` shows a message: `message_files.dart` fetches its
   files and pictures once each, `message_body.dart` is the text with pictures in
@@ -70,7 +71,7 @@ one JSON command line over the same core. `README.md` says what it can do.
 - `tool/mailsim/` (Go): IMAP, SMTP and Proton servers for tests and the demo.
 - `test/support/`: `sim.dart` starts mailsim, `meddler.dart` changes single
   answers of it, `fakes.dart` has in-memory accounts for screen tests,
-  `mailbox_app.dart` opens the app on them,
+  `mailbox_app.dart` opens the app on them, `scripted.dart` answers as told,
   `fake_picker.dart` stands in for the file dialogs, `fake_pdf.dart` for the
   system's PDF drawing.
 

@@ -17,6 +17,9 @@ abstract interface class MailBackend {
   /// Marks the message as read on the server.
   Future<void> markRead(String id);
 
+  /// Gives the messages a star, or takes it from them.
+  Future<void> star(List<String> ids, {required bool on});
+
   /// Moves messages to [place] and returns their ids there, to move them back.
   ///
   /// Empty when the service does not tell the ids.

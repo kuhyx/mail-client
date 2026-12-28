@@ -2,7 +2,8 @@
 
 A small mail client for Gmail and Proton Mail, on Linux and Android. All
 accounts share one inbox. You can read mail, reply, write new mail, send and
-save files, archive and delete mail, in the app or from the command line.
+save files, star, archive and delete mail. The command line can do most of this
+too.
 
 ## What it does and does not do
 
@@ -39,9 +40,13 @@ save files, archive and delete mail, in the app or from the command line.
 - Swipe a message right to archive it, left to delete it. To do this with many
   at once, tick their boxes or "Select all" (all messages loaded so far).
   "Undo" shows for 8 seconds.
+- The menu shows "Inbox", "Starred", "Sent", "Archive", "Spam" and "Trash", for
+  all accounts together or for one. Other labels and folders are not shown.
+- Press the star of a message to find it under "Starred", also in webmail. Mail
+  in "Spam" and "Trash" has no star here.
 - Deleted mail goes to the trash of your mail provider, archived mail to "All
-  Mail" (Gmail) or "Archive" (Proton). The app shows neither; use webmail to
-  get something back later.
+  Mail" (Gmail) or "Archive" (Proton). From "Archive", "Spam" and "Trash" you
+  can move it back to the inbox. "Spam" shows no pictures from the web.
 - Mail is plain text when sent. There are no drafts, search or notifications.
 - Passwords and tokens are kept in the system keyring on Linux and in the
   Android keystore. Downloaded mail is not encrypted: it lies in

@@ -136,6 +136,43 @@ void main() {
     expect(find.text('Nothing waits any more.'), findsOneWidget);
   });
 
+  testWidgets('shows stars and moves that wait', (tester) async {
+    await mail([a]);
+    final backend = box.world.backends[a]!;
+    backend.pages[Folder.spam] = [
+      [line(a, 'bad')],
+    ];
+    await start(tester);
+    await press(tester, 'Open navigation menu');
+    await tap(tester, 'Spam');
+    await press(tester, 'Select all');
+    await press(tester, 'Move selected to inbox');
+    box.world.connect(on: false);
+    await tap(tester, 'Undo');
+    await press(tester, 'Open navigation menu');
+    await tap(tester, 'Inbox');
+    Future<void> star(String tooltip) async {
+      await tester.tap(find.byTooltip(tooltip).last);
+      await tester.pumpAndSettle();
+    }
+
+    await star('Star');
+    await tap(tester, 'Show');
+    expect(find.text('Move back'), findsOneWidget);
+    expect(find.text('Star'), findsOneWidget);
+    expect(find.text('Subject 2'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    box.world.connect(on: true);
+    await later(tester);
+    expect(backend.moved[Place.spam], ['bad']);
+    expect(backend.stars, [('2', true)]);
+    box.world.connect(on: false);
+    await star('Remove star');
+    await tap(tester, 'Show');
+    expect(find.text('Remove star'), findsOneWidget);
+  });
+
   testWidgets('undoes a move once there is a connection', (tester) async {
     await mail([a]);
     final backend = box.world.backends[a]!;
@@ -146,7 +183,7 @@ void main() {
     await tap(tester, 'Undo');
     expect(find.text('This is undone once you are online.'), findsOneWidget);
     await tap(tester, 'Show');
-    expect(find.text('Move back'), findsOneWidget);
+    expect(find.text('Move to inbox'), findsOneWidget);
     box.world.connect(on: true);
     await later(tester);
     expect(backend.moved[Place.inbox], ['1']);

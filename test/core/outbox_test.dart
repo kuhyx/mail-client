@@ -79,6 +79,14 @@ void main() {
     expect(await store.changes(a), isEmpty);
   });
 
+  test('gives stars and takes them', () async {
+    final outbox = open();
+    await outbox.add(StarChange([line(a, '1'), line(a, '2')], on: true));
+    await outbox.add(StarChange([line(a, '2')], on: false));
+    expect(backends[a]!.stars, [('1', true), ('2', true), ('2', false)]);
+    expect(outbox.waiting, isEmpty);
+  });
+
   test('does not hold up the user while there is no connection', () async {
     final outbox = open();
     backends[a]!.failure = offline;

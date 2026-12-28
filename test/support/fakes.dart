@@ -27,6 +27,8 @@ MailSummary line(
   String id, {
   int minute = 0,
   bool unread = false,
+  bool starred = false,
+  String mark = '',
   String subject = '',
   List<Address>? to,
 }) => MailSummary(
@@ -37,6 +39,8 @@ MailSummary line(
   subject: subject.isEmpty ? 'Subject $id' : subject,
   date: _start.add(Duration(minutes: minute)),
   unread: unread,
+  starred: starred,
+  mark: mark,
 );
 
 /// A mailbox made of plain lists.
@@ -58,6 +62,9 @@ class FakeBackend implements MailBackend {
 
   /// The indexes of the files that were asked for, in order.
   final fetched = <int>[];
+
+  /// Which stars were set and removed, in order.
+  final stars = <(String, bool)>[];
 
   /// What was moved, by its new place.
   final moved = <Place, List<String>>{};
@@ -98,25 +105,56 @@ class FakeBackend implements MailBackend {
     marked.add(id);
   }
 
+  // The lines of all folders with these [ids].
+  Map<String, MailSummary> _find(List<String> ids) => {
+    for (final folder in pages.values)
+      for (final line in folder.expand((page) => page))
+        if (ids.contains(line.id)) line.id: line,
+  };
+
+  // Others move up to fill the pages, or down.
+  void _fill(Folder folder, List<MailSummary> lines) => pages[folder] = [
+    for (var at = 0; at < lines.length; at += pageSize)
+      lines.skip(at).take(pageSize).toList(),
+  ];
+
+  @override
+  Future<void> star(List<String> ids, {required bool on}) async {
+    await _wait();
+    stars.addAll([for (final id in ids) (id, on)]);
+    final found = _find(ids);
+    for (final folder in pages.keys) {
+      final lines = [
+        for (final line in pages[folder]!.expand((page) => page))
+          if (ids.contains(line.id)) line.withStar(on: on) else line,
+      ];
+      if (folder == Folder.starred) {
+        lines.removeWhere((line) => ids.contains(line.id));
+        if (on) {
+          lines.insertAll(0, [
+            for (final id in ids) ?found[id]?.withStar(on: on),
+          ]);
+        }
+      }
+      _fill(folder, lines);
+    }
+  }
+
   @override
   Future<List<String>> move(List<String> ids, Place place) async {
     await _wait();
     (moved[place] ??= []).addAll(ids);
+    _away.addAll(_find(ids));
+    final lost = place == Place.trash || place == Place.spam;
     for (final folder in pages.keys) {
-      final lines = [...pages[folder]!.expand((page) => page)]
-        ..removeWhere((line) {
-          final goes = ids.contains(line.id);
-          if (goes) _away[line.id] = line;
-          return goes;
-        });
-      if (folder.name == place.name) {
-        lines.insertAll(0, ids.map((id) => _away.remove(id)!));
+      final lines = [...pages[folder]!.expand((page) => page)];
+      if (lost || folder != Folder.starred) {
+        lines.removeWhere((line) => ids.contains(line.id));
       }
-      // The others move up, or down.
-      pages[folder] = [
-        for (var at = 0; at < lines.length; at += pageSize)
-          lines.skip(at).take(pageSize).toList(),
-      ];
+      if (folder.name == place.name) {
+        lines.insertAll(0, ids.map((id) => _away[id]!));
+      }
+      _fill(folder, lines);
     }
     return ids;
   }

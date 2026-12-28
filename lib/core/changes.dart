@@ -21,6 +21,7 @@ sealed class Change {
   static Change fromJson(Json json, List<AttachedFile> files) =>
       switch (json['kind']) {
         'read' => ReadChange._stored(json),
+        'star' => StarChange._stored(json),
         'move' => MoveChange._stored(json),
         _ => SendChange._stored(json, files),
       };
@@ -49,6 +50,10 @@ sealed class Change {
   Json toJson() => {'id': id, 'account': account, 'problem': problem};
 }
 
+List<MailSummary> _toLines(Object? json) => [
+  for (final line in (json! as List).cast<Json>()) lineFromJson(line),
+];
+
 /// Marks a message as read.
 class ReadChange extends Change {
   /// The user opened [line].
@@ -69,6 +74,31 @@ class ReadChange extends Change {
   };
 }
 
+/// Gives messages a star, or takes it from them.
+class StarChange extends Change {
+  /// The user wants a star at [lines], all of one account, or none if not [on].
+  new(this.lines, {required this.on}) : super(lines.first.account);
+
+  new _stored(super.json)
+    : lines = _toLines(json['lines']),
+      on = json['on'] as bool,
+      super._stored();
+
+  /// The messages, as they were before.
+  final List<MailSummary> lines;
+
+  /// Whether they get a star.
+  final bool on;
+
+  @override
+  Json toJson() => {
+    ...super.toJson(),
+    'kind': 'star',
+    'lines': [for (final line in lines) lineToJson(line)],
+    'on': on,
+  };
+}
+
 /// Moves messages to another place.
 class MoveChange extends Change {
   /// Moves [lines], all of one account, to [place].
@@ -84,10 +114,7 @@ class MoveChange extends Change {
       super(move.account);
 
   new _stored(super.json)
-    : lines = [
-        for (final line in (json['lines'] as List).cast<Json>())
-          lineFromJson(line),
-      ],
+    : lines = _toLines(json['lines']),
       ids = (json['ids'] as List).cast<String>(),
       place = Place.values.byName(json['place'] as String),
       super._stored();
@@ -104,8 +131,16 @@ class MoveChange extends Change {
   /// What the server calls them once moved, if it tells.
   List<String> there = [];
 
-  /// Whether they leave the lists of the app.
-  bool get leaves => place == Place.archive || place == Place.trash;
+  /// Whether they are no longer in the folder [from] then, if they were there.
+  bool leaves(Folder from) =>
+      from.name != place.name &&
+      switch (place) {
+        Place.trash || Place.spam => true,
+        // Sent mail only goes back there from the trash.
+        Place.sent => from == Folder.trash,
+        Place.inbox ||
+        Place.archive => from != Folder.sent && from != Folder.starred,
+      };
 
   @override
   Json toJson() => {

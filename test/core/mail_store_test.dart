@@ -57,7 +57,7 @@ void main() {
         expect(await store.list(a, Folder.inbox), isNull);
         final lines = [
           line(a, '1', unread: true, to: const [Address('x@y.pl', 'X')]),
-          line(a, '2'),
+          line(a, '2', starred: true, mark: '<2@x>'),
         ];
         await store.keepList(a, Folder.inbox, (lines: lines, more: true));
         final kept = (await reopened().list(a, Folder.inbox))!;
@@ -68,6 +68,8 @@ void main() {
         expect((from.email, from.name), ('ann@x.pl', 'Ann'));
         expect((to.single.email, to.single.name), ('x@y.pl', 'X'));
         expect((subject, unread, account), ('Subject 1', true, a));
+        expect(kept.lines.map((line) => line.starred), [false, true]);
+        expect(kept.lines.map((line) => line.mark), ['', '<2@x>']);
         expect(await store.list(a, Folder.sent), isNull);
         expect(await store.list(b, Folder.inbox), isNull);
       });
@@ -113,6 +115,7 @@ void main() {
       test('keeps changes in order until they are made', () async {
         final read = ReadChange(line(a, '1'));
         final move = MoveChange([line(a, '1'), line(a, '2')], Place.archive);
+        final star = StarChange([line(a, '1', mark: '<1@x>')], on: true);
         final send = SendChange(
           a,
           Draft(
@@ -126,7 +129,7 @@ void main() {
         );
         final plain = SendChange(a, const Draft(to: [], subject: '', body: ''));
         expect(await store.changes(a), isEmpty);
-        for (final change in [plain, send, move, read]) {
+        for (final change in [plain, send, star, move, read]) {
           await store.keepChange(change);
         }
         send
@@ -137,7 +140,7 @@ void main() {
         final kept = await store.changes(a);
         if (name == 'disk') {
           expect(kept.map((change) => change.id), [
-            for (final change in [read, move, send, plain]) change.id,
+            for (final change in [read, move, star, send, plain]) change.id,
           ]);
         }
         expect(await store.changes(b), isEmpty);
@@ -146,7 +149,9 @@ void main() {
         expect(moved.lines.map((line) => line.id), ['1', '2']);
         expect(moved.ids, ['1', '2']);
         expect(moved.place, Place.archive);
-        expect(moved.leaves, isTrue);
+        final starred = kept.whereType<StarChange>().single;
+        expect(starred.lines.single.same, (a, '<1@x>'));
+        expect(starred.on, isTrue);
         final sent = kept.firstWhere((change) => change.id == send.id);
         final SendChange(:draft, :started, :problem) = sent as SendChange;
         expect((started, problem, draft.body), (true, 'No.', 'text'));
@@ -155,7 +160,7 @@ void main() {
         expect(draft.attachments.single.name, '../a.txt');
         expect(draft.attachments.single.bytes, bytes);
         await store.dropChange(send);
-        expect(await store.changes(a), hasLength(3));
+        expect(await store.changes(a), hasLength(4));
       });
 
       test('keeps notes and long lists', () async {

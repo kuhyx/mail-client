@@ -121,10 +121,10 @@ void main() {
     await start(tester);
     await tester.tap(find.byType(Checkbox).first);
     await tester.pumpAndSettle();
-    expect(find.text('1 selected'), findsOneWidget);
+    expect(find.bySemanticsLabel('1 selected'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey((b, '2'))));
     await tester.pumpAndSettle();
-    expect(find.text('2 selected'), findsOneWidget);
+    expect(find.bySemanticsLabel('2 selected'), findsOneWidget);
     await press(tester, 'Clear selection');
     await tester.longPress(find.byKey(const ValueKey((b, '2'))));
     await tester.pumpAndSettle();
@@ -133,7 +133,7 @@ void main() {
     // A double tap must not hit another button.
     final place = tester.getCenter(find.byTooltip('Select all'));
     await press(tester, 'Select all');
-    expect(find.text('3 selected'), findsOneWidget);
+    expect(find.bySemanticsLabel('3 selected'), findsOneWidget);
     expect(tester.getCenter(find.byTooltip('Select all')), place);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
