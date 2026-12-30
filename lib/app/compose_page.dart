@@ -194,11 +194,12 @@ class _ComposePageState extends State<ComposePage> {
               ),
             AppMenuField<String>(
               initialValue: _from,
-              decoration: const InputDecoration(labelText: 'From'),
+              tooltip: 'From',
+              showsLabel: true,
               // An answer belongs to the mailbox that holds the original.
               onChanged: _sending || widget.start.replyTo != null
                   ? null
-                  : (value) => _from = value!,
+                  : (value) => setState(() => _from = value!),
               items: [
                 for (final account in widget.model.accounts)
                   DropdownMenuItem(

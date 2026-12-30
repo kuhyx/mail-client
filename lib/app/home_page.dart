@@ -199,6 +199,16 @@ class _HomePageState extends State<HomePage> {
                 ],
               )
             : AppBar(
+                leading: hasAccounts
+                    ? Menu(
+                        model: _model,
+                        onAdd: widget.services.canChangeAccounts ? _add : null,
+                        onShow: () => setState(() {
+                          _selected = null;
+                          _picked.clear();
+                        }),
+                      )
+                    : null,
                 title: Text(
                   _model.only == null ? title : '$title · ${_model.only}',
                 ),
@@ -212,16 +222,6 @@ class _HomePageState extends State<HomePage> {
                     ),
                 ],
               ),
-        drawer: hasAccounts
-            ? Menu(
-                model: _model,
-                onAdd: widget.services.canChangeAccounts ? _add : null,
-                onShow: () => setState(() {
-                  _selected = null;
-                  _picked.clear();
-                }),
-              )
-            : null,
         floatingActionButton: hasAccounts
             ? FloatingActionButton.extended(
                 onPressed: () => _compose(
@@ -274,7 +274,7 @@ class _HomePageState extends State<HomePage> {
   );
 
   Widget _welcome() {
-    if (!_model.ready) return const Center(child: CircularProgressIndicator());
+    if (!_model.ready) return const Center(child: AppProgress());
     final problem = _model.storeProblem;
     return Center(
       child: Column(

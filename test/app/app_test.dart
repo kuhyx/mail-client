@@ -188,6 +188,8 @@ void main() {
     await tester.tap(find.byTooltip('Remove $b'));
     await tester.pumpAndSettle();
     await tap(tester, 'Cancel');
+    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Remove $b'));
     await tester.pumpAndSettle();
     await tap(tester, 'Remove');

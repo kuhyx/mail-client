@@ -6,7 +6,7 @@ import 'package:mail_client/app/mailbox_model.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Folders and accounts.
+/// Folders and accounts, in a menu that opens from the top bar.
 class Menu extends StatelessWidget {
   /// Changes what [model] has on screen.
   const new({
@@ -25,14 +25,12 @@ class Menu extends StatelessWidget {
   /// Called when something else goes on screen.
   final VoidCallback onShow;
 
-  void _show(BuildContext context, Folder folder, String? only) {
-    Navigator.pop(context);
+  void _show(Folder folder, String? only) {
     onShow();
     unawaited(model.show(folder, only: only));
   }
 
   Future<void> _remove(BuildContext context, String email) async {
-    final navigator = Navigator.of(context);
     final waits = model.waiting.any((change) => change.account == email);
     final sure = await showDialog<bool>(
       context: context,
@@ -56,55 +54,77 @@ class Menu extends StatelessWidget {
       ),
     );
     if (sure != true) return;
-    navigator.pop();
     onShow();
     await model.remove(email);
   }
 
+  Widget _entry(
+    String title,
+    IconData icon, {
+    required bool isShown,
+    required VoidCallback onPressed,
+  }) => Semantics(
+    selected: isShown,
+    child: MenuItemButton(
+      leadingIcon: Icon(icon),
+      trailingIcon: isShown ? const Icon(Icons.check) : null,
+      onPressed: onPressed,
+      child: Text(title, overflow: TextOverflow.ellipsis),
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) => Drawer(
-    child: SafeArea(
-      child: ListView(
-        children: [
-          for (final folder in Folder.values)
-            ListTile(
-              leading: Icon(folder.icon),
-              title: Text(folder.title),
-              selected: model.folder == folder,
-              onTap: () => _show(context, folder, model.only),
-            ),
-          const Divider(),
-          ListTile(
-            leading: const Icon(Icons.all_inbox),
-            title: const Text('All accounts'),
-            selected: model.only == null,
-            onTap: () => _show(context, model.folder, null),
-          ),
-          for (final account in model.accounts)
-            ListTile(
-              leading: const Icon(Icons.account_circle),
-              title: Text(account.email, overflow: TextOverflow.ellipsis),
-              selected: model.only == account.email,
-              onTap: () => _show(context, model.folder, account.email),
-              trailing: onAdd == null
-                  ? null
-                  : IconButton(
-                      onPressed: () => _remove(context, account.email),
-                      tooltip: 'Remove ${account.email}',
-                      icon: const Icon(Icons.delete_outline),
-                    ),
-            ),
-          if (onAdd case final add?)
-            ListTile(
-              leading: const Icon(Icons.add),
-              title: const Text('Add account'),
-              onTap: () {
-                Navigator.pop(context);
-                add();
-              },
-            ),
-        ],
+  Widget build(BuildContext context) => MenuAnchor(
+    menuChildren: [
+      for (final folder in Folder.values)
+        _entry(
+          folder.title,
+          folder.icon,
+          isShown: model.folder == folder,
+          onPressed: () => _show(folder, model.only),
+        ),
+      const Divider(),
+      _entry(
+        'All accounts',
+        Icons.all_inbox,
+        isShown: model.only == null,
+        onPressed: () => _show(model.folder, null),
       ),
+      for (final account in model.accounts)
+        Row(
+          children: [
+            Expanded(
+              child: _entry(
+                account.email,
+                Icons.account_circle,
+                isShown: model.only == account.email,
+                onPressed: () => _show(model.folder, account.email),
+              ),
+            ),
+            if (onAdd != null)
+              Builder(
+                builder: (inMenu) => IconButton(
+                  onPressed: () {
+                    MenuController.maybeOf(inMenu)?.close();
+                    unawaited(_remove(context, account.email));
+                  },
+                  tooltip: 'Remove ${account.email}',
+                  icon: const Icon(Icons.delete_outline),
+                ),
+              ),
+          ],
+        ),
+      if (onAdd case final add?)
+        MenuItemButton(
+          leadingIcon: const Icon(Icons.add),
+          onPressed: add,
+          child: const Text('Add account'),
+        ),
+    ],
+    builder: (context, menu, _) => IconButton(
+      onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+      tooltip: 'Open navigation menu',
+      icon: const Icon(Icons.menu),
     ),
   );
 }

@@ -144,7 +144,7 @@ class _ReaderState extends State<Reader> {
                 : Center(
                     child: done
                         ? _problem(snapshot.error!)
-                        : const CircularProgressIndicator(),
+                        : const AppProgress(),
                   ),
           ),
         ],

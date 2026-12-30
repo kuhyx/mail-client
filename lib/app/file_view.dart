@@ -270,7 +270,7 @@ class _PdfPageState extends State<_PdfPage> {
     future: _image,
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
-        const busy = Center(child: CircularProgressIndicator());
+        const busy = Center(child: AppProgress());
         final ratio = widget.ratio;
         return ratio == null
             ? const SizedBox(height: 100, child: busy)
