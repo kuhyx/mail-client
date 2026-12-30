@@ -64,7 +64,7 @@ class AnalysisCard extends StatelessWidget {
               ),
             ],
           ),
-          if (running) const LinearProgressIndicator(),
+          if (running) const AppProgress(),
           if (problem != null) ...[
             Text(problem),
             Align(
