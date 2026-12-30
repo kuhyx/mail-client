@@ -45,6 +45,9 @@ class _ComposePageState extends State<ComposePage> {
   late bool _changed = widget.unsent;
   String? _problem;
 
+  /// What is wrong with a field of addresses.
+  final _wrong = <TextEditingController, String>{};
+
   // Answers start above the quoted text.
   TextEditingController _field(String text) => TextEditingController.fromValue(
     TextEditingValue(
@@ -70,15 +73,20 @@ class _ComposePageState extends State<ComposePage> {
     setState(() {
       _sending = true;
       _problem = null;
+      _wrong.clear();
     });
+    final to = _addresses(_to, needed: true);
+    final cc = _addresses(_cc);
+    if (to == null || cc == null) {
+      setState(() => _sending = false);
+      return;
+    }
     try {
-      final to = parseAddresses(_to.text);
-      if (to.isEmpty) throw const MailException('Recipient?');
       final sent = await widget.model.send(
         _from,
         Draft(
           to: to,
-          cc: parseAddresses(_cc.text),
+          cc: cc,
           subject: _subject.text.trim(),
           body: _body.text,
           replyTo: widget.start.replyTo,
@@ -94,6 +102,21 @@ class _ComposePageState extends State<ComposePage> {
         _sending = false;
         _problem = problemText(error);
       });
+    }
+  }
+
+  /// The addresses in [field], or null with the fault said at the field.
+  List<Address>? _addresses(
+    TextEditingController field, {
+    bool needed = false,
+  }) {
+    try {
+      final found = parseAddresses(field.text);
+      if (needed && found.isEmpty) throw const MailException('Recipient?');
+      return found;
+    } on MailException catch (error) {
+      _wrong[field] = problemText(error);
+      return null;
     }
   }
 
@@ -150,7 +173,7 @@ class _ComposePageState extends State<ComposePage> {
     controller: field,
     onChanged: _edited,
     enabled: !_sending,
-    decoration: InputDecoration(labelText: label),
+    decoration: InputDecoration(labelText: label, errorText: _wrong[field]),
   );
 
   @override
@@ -188,10 +211,15 @@ class _ComposePageState extends State<ComposePage> {
             if (_problem case final problem?)
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                child: AppBanner(
-                  problem,
-                  tone: AppPillTone.danger,
-                  icon: Icons.error_outline,
+                child: AppCard(
+                  padding: EdgeInsets.zero,
+                  child: ListTile(
+                    leading: Icon(
+                      Icons.error_outline,
+                      color: AppPillTone.danger.color,
+                    ),
+                    title: Text(problem),
+                  ),
                 ),
               ),
             AppMenuField<String>(

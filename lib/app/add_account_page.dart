@@ -181,10 +181,15 @@ class _AddAccountPageState extends State<AddAccountPage> {
               if (_problem case final problem?)
                 Padding(
                   padding: const EdgeInsets.only(top: 16),
-                  child: AppBanner(
-                    problem,
-                    tone: AppPillTone.danger,
-                    icon: Icons.error_outline,
+                  child: AppCard(
+                    padding: EdgeInsets.zero,
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.error_outline,
+                        color: AppPillTone.danger.color,
+                      ),
+                      title: Text(problem),
+                    ),
                   ),
                 ),
               const SizedBox(height: 16),

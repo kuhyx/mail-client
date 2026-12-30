@@ -84,34 +84,43 @@ class MessageList extends StatelessWidget {
     final waiting = model.waiting;
     final refused = waiting.where((change) => change.problem != null).length;
     if (!model.offline && waiting.isEmpty) return null;
-    return AppBanner(
-      [
-        if (model.offline) 'Offline',
-        if (waiting.length > refused) 'Queued: ${waiting.length - refused}',
-        if (refused > 0) 'Failed: $refused',
-      ].join('\n'),
-      tone: refused > 0 ? AppPillTone.danger : AppPillTone.neutral,
-      icon: model.offline ? Icons.cloud_off : Icons.error_outline,
-      action: waiting.isEmpty
-          ? null
-          : OutlinedButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => WaitingPage(model: model),
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: ListTile(
+        leading: Icon(
+          model.offline ? Icons.cloud_off : Icons.error_outline,
+          color: refused > 0 ? AppPillTone.danger.color : null,
+        ),
+        title: Text(
+          [
+            if (model.offline) 'Offline',
+            if (waiting.length > refused) 'Queued: ${waiting.length - refused}',
+            if (refused > 0) 'Failed: $refused',
+          ].join('\n'),
+        ),
+        trailing: waiting.isEmpty
+            ? null
+            : OutlinedButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => WaitingPage(model: model),
+                  ),
                 ),
+                child: const Text('Show'),
               ),
-              child: const Text('Show'),
-            ),
+      ),
     );
   }
 
-  Widget _problem(MapEntry<String, String> problem) => AppBanner(
-    '${problem.key}\n${problem.value}',
-    tone: AppPillTone.danger,
-    icon: Icons.error_outline,
-    action: OutlinedButton(
-      onPressed: model.refresh,
-      child: const Text('Retry'),
+  Widget _problem(MapEntry<String, String> problem) => AppCard(
+    padding: EdgeInsets.zero,
+    child: ListTile(
+      leading: Icon(Icons.error_outline, color: AppPillTone.danger.color),
+      title: Text('${problem.key}\n${problem.value}'),
+      trailing: OutlinedButton(
+        onPressed: model.refresh,
+        child: const Text('Retry'),
+      ),
     ),
   );
 
