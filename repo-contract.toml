@@ -10,3 +10,7 @@ kind = "tool"
 build = "scripts/build_site_app.sh"
 dist = "build/site"
 limits = "Sample mail only: a web page cannot talk to mail servers. The Linux and Android app works with real Gmail and Proton Mail."
+
+[one_word]
+content = ["lib/cli/**"]
+reason = "what the command line prints in a terminal (help, prompts, JSON answers); no screen of the app shows it"

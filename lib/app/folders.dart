@@ -41,21 +41,17 @@ extension PlaceLook on Place {
   /// What a button says that moves a message there. To the places without a
   /// name messages only go back.
   String get action => switch (this) {
-    Place.inbox => 'Move to inbox',
+    Place.inbox => 'Restore',
     Place.archive => 'Archive',
     Place.trash => 'Delete',
-    Place.sent || Place.spam => 'Move back',
+    Place.sent || Place.spam => 'Back',
   };
-
-  /// The same for all messages that are ticked.
-  String get actionOnSelected =>
-      this == Place.inbox ? 'Move selected to inbox' : '$action selected';
 
   /// What has happened to a message that went there.
   String get done => switch (this) {
-    Place.archive => 'archived',
-    Place.trash => 'moved to the trash',
-    _ => 'moved to the inbox',
+    Place.archive => 'Archived',
+    Place.trash => 'Deleted',
+    _ => 'Restored',
   };
 
   /// The picture on such a button.
@@ -88,7 +84,7 @@ class StarButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
     onPressed: onPressed,
-    tooltip: starred ? 'Remove star' : 'Star',
+    tooltip: starred ? 'Unstar' : 'Star',
     icon: Icon(
       starred ? Icons.star : Icons.star_outline,
       color: starred ? color : null,

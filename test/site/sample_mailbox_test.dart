@@ -114,8 +114,8 @@ void main() {
     expect(find.text('Welcome to the sample mailbox'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.menu));
     await tester.pumpAndSettle();
-    expect(find.text('All accounts'), findsOneWidget);
-    expect(find.text('Add account'), findsNothing);
+    expect(find.text('All'), findsOneWidget);
+    expect(find.text('Add'), findsNothing);
     expect(find.byIcon(Icons.delete_outline), findsNothing);
   });
 }

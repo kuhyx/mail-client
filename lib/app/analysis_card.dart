@@ -23,18 +23,10 @@ class AnalysisCard extends StatelessWidget {
   final VoidCallback onClose;
 
   static const Map<Verdict, (String, IconData, AppPillTone)> _looks = {
-    Verdict.act: (
-      'You need to do something',
-      Icons.assignment_late_outlined,
-      AppPillTone.warning,
-    ),
-    Verdict.maybe: (
-      'You may need to do something',
-      Icons.help_outline,
-      AppPillTone.info,
-    ),
+    Verdict.act: ('Act', Icons.assignment_late_outlined, AppPillTone.warning),
+    Verdict.maybe: ('Maybe', Icons.help_outline, AppPillTone.info),
     Verdict.nothing: (
-      'Nothing to do',
+      'Nothing',
       Icons.check_circle_outline,
       AppPillTone.success,
     ),
@@ -46,12 +38,8 @@ class AnalysisCard extends StatelessWidget {
     final running = analysis == null && problem == null;
     final (title, icon, tone) = switch (analysis) {
       final analysis? => _looks[analysis.verdict]!,
-      _ when running => (
-        'Claude is reading the mail …',
-        Icons.auto_awesome,
-        AppPillTone.neutral,
-      ),
-      _ => ('Claude did not answer', Icons.error_outline, AppPillTone.danger),
+      _ when running => ('Reading…', Icons.auto_awesome, AppPillTone.neutral),
+      _ => ('Failed', Icons.error_outline, AppPillTone.danger),
     };
     return AppCard(
       padding: const EdgeInsets.all(AppSpacing.sm),
@@ -71,8 +59,8 @@ class AnalysisCard extends StatelessWidget {
               ),
               IconButton(
                 onPressed: onClose,
-                tooltip: running ? 'Stop Claude' : 'Close the answer',
-                icon: const Icon(Icons.close),
+                tooltip: running ? 'Stop' : 'Close',
+                icon: Icon(running ? Icons.stop : Icons.close),
               ),
             ],
           ),
@@ -81,9 +69,10 @@ class AnalysisCard extends StatelessWidget {
             Text(problem),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: OutlinedButton(
+              child: OutlinedButton.icon(
                 onPressed: onRetry,
-                child: const Text('Try again'),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Retry'),
               ),
             ),
           ],
@@ -107,8 +96,8 @@ class AnalysisCard extends StatelessWidget {
               text: [
                 '\n',
                 if (analysis.notRead.isNotEmpty)
-                  'Not read: ${analysis.notRead.join(', ')}.',
-                'Claude can be wrong. Check what matters in the mail.',
+                  'Skipped: ${analysis.notRead.join(', ')}',
+                '⚠ Unverified',
               ].join('\n'),
               style: TextStyle(
                 fontSize: AppTextSize.caption,

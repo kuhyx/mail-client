@@ -36,7 +36,7 @@ Future<Uint8List> _png(int size) async {
 void main() {
   final box = MailboxApp();
   final MailboxApp(:start, :tap, :press, :mail) = box;
-  const button = 'Ask Claude: do I need to do anything?';
+  const button = 'Claude';
 
   testWidgets('Claude says what to do about a mail', (tester) async {
     await mail([a]);
@@ -54,7 +54,7 @@ void main() {
     await tap(tester, 'Subject 1');
     await tester.tap(find.byTooltip(button));
     await tester.pump();
-    expect(find.text('Claude is reading the mail …'), findsOneWidget);
+    expect(find.text('Reading…'), findsOneWidget);
 
     // It goes on while the mail is closed.
     await tester.pageBack();
@@ -63,19 +63,19 @@ void main() {
     answer.complete(_answer('act', steps: ['Pay 120 PLN', 'Reply']));
     await tester.pumpAndSettle();
     await tap(tester, 'Subject 1');
-    expect(find.text('You need to do something'), findsOneWidget);
+    expect(find.text('Act'), findsOneWidget);
     expect(
       find.textContaining(
         'The answer.\n\n1. Pay 120 PLN\n2. Reply\n\nThe rest.\n\n'
-        'Not read: bill.zip.\n',
+        'Skipped: bill.zip\n',
       ),
       findsOneWidget,
     );
     expect(asked.single.prompt, contains('Hi bank <https://evil.pl/>'));
     expect(asked.single.prompt, contains('cannot read it: bill.zip'));
 
-    await press(tester, 'Close the answer');
-    expect(find.text('You need to do something'), findsNothing);
+    await press(tester, 'Close');
+    expect(find.text('Act'), findsNothing);
   });
 
   testWidgets('tells mails apart that want nothing', (tester) async {
@@ -88,14 +88,11 @@ void main() {
     box.world.claude = (_, _) async => _answer(verdict);
     await start(tester);
     await tap(tester, 'Subject 1');
-    for (final (next, title) in [
-      ('nothing', 'Nothing to do'),
-      ('maybe', 'You may need to do something'),
-    ]) {
+    for (final (next, title) in [('nothing', 'Nothing'), ('maybe', 'Maybe')]) {
       verdict = next;
       await press(tester, button);
       expect(find.text(title), findsOneWidget);
-      await press(tester, 'Close the answer');
+      await press(tester, 'Close');
     }
   });
 
@@ -112,10 +109,10 @@ void main() {
     await start(tester);
     await tap(tester, 'Subject 1');
     await press(tester, button);
-    expect(find.text('Claude did not answer'), findsOneWidget);
+    expect(find.text('Failed'), findsOneWidget);
     expect(find.text('Your plan is used up.'), findsOneWidget);
-    await tap(tester, 'Try again');
-    expect(find.text('Nothing to do'), findsOneWidget);
+    await tap(tester, 'Retry');
+    expect(find.text('Nothing'), findsOneWidget);
   });
 
   testWidgets('stops when told to', (tester) async {
@@ -134,7 +131,7 @@ void main() {
     await tap(tester, 'Subject 1');
     await tester.tap(find.byTooltip(button));
     await tester.pump();
-    await press(tester, 'Stop Claude');
+    await press(tester, 'Stop');
     expect(stopped, 1);
     expect(find.textContaining('Claude'), findsNothing);
 
@@ -207,10 +204,7 @@ void main() {
       await read(
         '<img src="https://x.pl/1"><img src="https://x.pl/2"> ${'long ' * 50000}',
       );
-      expect(analyst.of(head)!.analysis!.notRead, [
-        '2 pictures',
-        'the end of the text',
-      ]);
+      expect(analyst.of(head)!.analysis!.notRead, ['2 pictures', 'ending']);
       expect(analyst.of(head)!.analysis!.verdict, Verdict.nothing);
     });
 

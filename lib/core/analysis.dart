@@ -45,7 +45,7 @@ class Analysis {
         notRead: notRead,
       );
     }
-    throw const MailException('Claude gave no clear answer. Try again.');
+    throw const MailException('Unclear');
   }
 
   /// Whether there is something to do.

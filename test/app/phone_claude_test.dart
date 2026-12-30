@@ -42,14 +42,14 @@ void main() {
 
   test('says what to do when the phone gives no answer', () async {
     for (final (code, words) in [
-      ('not_installed', 'Install the app'),
-      ('not_allowed', 'refused'),
-      ('not_set_up', 'set itself up'),
-      ('not_logged_in', 'sign in'),
-      ('limit', 'used up for now.'),
-      ('offline', 'connection'),
-      ('busy_update', 'updating'),
-      ('timeout', 'too long'),
+      ('not_installed', 'Install:'),
+      ('not_allowed', 'Reinstall:'),
+      ('not_set_up', 'Open:'),
+      ('not_logged_in', 'Login:'),
+      ('limit', 'Limit'),
+      ('offline', 'Offline'),
+      ('busy_update', 'Updating:'),
+      ('timeout', 'Timeout'),
       ('disconnected', '(disconnected)'),
     ]) {
       phone.error = PhoneClaudeException(code);
@@ -67,7 +67,7 @@ void main() {
         isA<MailException>().having(
           (e) => e.message,
           'time',
-          endsWith('7:05.'),
+          endsWith('→ 7:05'),
         ),
       ),
     );

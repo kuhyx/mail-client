@@ -128,7 +128,8 @@ class _MessageBodyState extends State<MessageBody> {
     final go = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Open this link?'),
+        icon: const Icon(Icons.open_in_new),
+        title: const Text('Open?'),
         content: SelectableText('$link'),
         actions: [
           TextButton(
@@ -144,7 +145,7 @@ class _MessageBodyState extends State<MessageBody> {
     );
     if (go != true || await widget.openLink(link)) return;
     if (!screen.mounted) return;
-    showError(screen, 'No app on this device opens this link.');
+    showError(screen, 'Unsupported');
   }
 
   @override
@@ -165,7 +166,7 @@ class _MessageBodyState extends State<MessageBody> {
   }
 
   Widget _words(BuildContext context) {
-    if (_spans.isEmpty) return const Text('(empty message)');
+    if (_spans.isEmpty) return const Text('(empty)');
     final link = TextStyle(
       color: Theme.of(context).colorScheme.primary,
       decoration: TextDecoration.underline,

@@ -79,14 +79,13 @@ class _HomePageState extends State<HomePage> {
       if (keys.contains(_selected?.key)) _selected = null;
     });
     final (:count, :waiting, :problem, :undo) = await _model.move(lines, place);
-    String what(int count) => count == 1 ? 'Message' : '$count messages';
+    String tally(String word, int count) => count == 1 ? word : '$word: $count';
     if (!mounted) return;
     final news = [
-      if (count > 0) '${what(count)} ${place.done}.',
-      if (waiting > 0)
-        '${what(waiting)} will be ${place.done} once you are online.',
+      if (count > 0) tally(place.done, count),
+      if (waiting > 0) tally('Queued', waiting),
       ?problem,
-    ].join(' ');
+    ].join(' · ');
     final action = undo == null
         ? null
         : (label: 'Undo', onPressed: () => unawaited(_undo(undo)));
@@ -101,7 +100,7 @@ class _HomePageState extends State<HomePage> {
     try {
       final back = await undo();
       if (back || !mounted) return;
-      showToast(context, 'This is undone once you are online.');
+      showToast(context, 'Queued');
     } on Object catch (error) {
       if (mounted) showError(context, problemText(error));
     }
@@ -156,22 +155,25 @@ class _HomePageState extends State<HomePage> {
       final unstarred = picked.any((line) => !line.starred);
       IconButton mover(Place place) => IconButton(
         onPressed: () => _move(picked, place),
-        tooltip: place.actionOnSelected,
+        tooltip: place.action,
         icon: Icon(place.icon),
       );
-      final selectAll = IconButton(
-        onPressed: () => setState(
-          () => _picked.addAll([for (final line in lines) line.key]),
+      final selectAll = AppTip(
+        word: 'All',
+        demo: AppDemo.select,
+        child: IconButton(
+          onPressed: () => setState(
+            () => _picked.addAll([for (final line in lines) line.key]),
+          ),
+          icon: const Icon(Icons.select_all),
         ),
-        tooltip: 'Select all',
-        icon: const Icon(Icons.select_all),
       );
       final page = Scaffold(
         appBar: picked.isNotEmpty
             ? AppBar(
                 leading: IconButton(
                   onPressed: () => setState(_picked.clear),
-                  tooltip: 'Clear selection',
+                  tooltip: 'Clear',
                   icon: const Icon(Icons.close),
                 ),
                 // More would not fit beside the buttons on a phone.
@@ -187,9 +189,7 @@ class _HomePageState extends State<HomePage> {
                         setState(_picked.clear);
                         unawaited(_star(picked, on: unstarred));
                       },
-                      tooltip: unstarred
-                          ? 'Star selected'
-                          : 'Remove star from selected',
+                      tooltip: unstarred ? 'Star' : 'Unstar',
                       icon: Icon(unstarred ? Icons.star_outline : Icons.star),
                     ),
                   // Where it is in the other bar: a second tap there
@@ -217,7 +217,7 @@ class _HomePageState extends State<HomePage> {
                   if (hasAccounts)
                     IconButton(
                       onPressed: _model.refresh,
-                      tooltip: 'Fetch new mail',
+                      tooltip: 'Refresh',
                       icon: const Icon(Icons.refresh),
                     ),
                 ],
@@ -265,7 +265,13 @@ class _HomePageState extends State<HomePage> {
           const VerticalDivider(width: 1),
           Expanded(
             child: selected == null
-                ? const Center(child: Text('Pick a message.'))
+                ? const Center(
+                    child: Icon(
+                      Icons.mark_email_unread_outlined,
+                      size: 64,
+                      semanticLabel: 'Pick a message.',
+                    ),
+                  )
                 : _reader(selected, beside: true),
           ),
         ],
@@ -281,13 +287,14 @@ class _HomePageState extends State<HomePage> {
         mainAxisSize: MainAxisSize.min,
         spacing: 16,
         children: [
-          Text(
-            problem ?? 'Add your Gmail or Proton account to start.',
-            textAlign: TextAlign.center,
-          ),
-          FilledButton(
+          if (problem == null)
+            const Icon(Icons.alternate_email, size: 64)
+          else
+            Text(problem, textAlign: TextAlign.center),
+          FilledButton.icon(
             onPressed: problem == null ? _add : _model.start,
-            child: Text(problem == null ? 'Add account' : 'Try again'),
+            icon: Icon(problem == null ? Icons.person_add : Icons.refresh),
+            label: Text(problem == null ? 'Add' : 'Retry'),
           ),
         ],
       ),

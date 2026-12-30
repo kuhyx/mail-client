@@ -29,22 +29,21 @@ Future<Object?> askPhone(ClaudeAsk ask, Future<void> stop) async {
   }
 }
 
+// One word and what is live in it; the app named "Claude" is the helper.
 String _words(PhoneClaudeException failure) => switch (failure.code) {
-  PhoneClaudeException.notInstalled =>
-    'Install the app "Claude" from your app store first.',
-  'not_allowed' =>
-    'The app "Claude" refused this app. Install both from your app store.',
-  'not_set_up' => 'Open the app "Claude" once, so that it can set itself up.',
-  'not_logged_in' => 'Open the app "Claude" and sign in.',
-  'limit' => 'Your Claude plan is used up${_until(failure.resetsAt)}.',
-  'offline' => 'Claude needs a connection to the internet.',
-  'busy_update' => 'The app "Claude" is updating. Try again in a minute.',
-  PhoneClaudeException.timeout => 'Claude took too long. Try again.',
-  _ => 'The app "Claude" gave no answer (${failure.code}). Try again.',
+  PhoneClaudeException.notInstalled => 'Install: "Claude"',
+  'not_allowed' => 'Reinstall: "Claude"',
+  'not_set_up' => 'Open: "Claude"',
+  'not_logged_in' => 'Login: "Claude"',
+  'limit' => 'Limit${_until(failure.resetsAt)}',
+  'offline' => 'Offline',
+  'busy_update' => 'Updating: "Claude"',
+  PhoneClaudeException.timeout => 'Timeout',
+  _ => 'Failed: "Claude" (${failure.code})',
 };
 
 String _until(DateTime? resets) {
-  if (resets == null) return ' for now';
+  if (resets == null) return '';
   final DateTime(:hour, :minute) = resets.toLocal();
-  return ' until $hour:${'$minute'.padLeft(2, '0')}';
+  return ' → $hour:${'$minute'.padLeft(2, '0')}';
 }

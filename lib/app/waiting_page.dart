@@ -22,7 +22,7 @@ class WaitingPage extends StatelessWidget {
       builder: (context, _) {
         final waiting = model.waiting;
         if (waiting.isEmpty) {
-          return const Center(child: Text('Nothing waits any more.'));
+          return const Center(child: Text('Empty'));
         }
         return ListView(
           children: [for (final change in waiting) _row(context, change)],
@@ -40,7 +40,7 @@ class WaitingPage extends StatelessWidget {
         children: [
           Text(_which(change)),
           if (problem == null)
-            const Text('Waits for a connection.')
+            const Text('Queued')
           else
             Text(
               problem,
@@ -56,7 +56,7 @@ class WaitingPage extends StatelessWidget {
               if (problem != null)
                 TextButton(
                   onPressed: () => model.insist(change),
-                  child: const Text('Try again'),
+                  child: const Text('Retry'),
                 ),
             ],
           ),
@@ -66,9 +66,9 @@ class WaitingPage extends StatelessWidget {
   }
 
   static String _what(Change change) => switch (change) {
-    MoveChange(place: Place.trash) => 'Move to the trash',
+    MoveChange(place: Place.trash) => 'Delete',
     MoveChange(:final place) => place.action,
-    StarChange(:final on) => on ? 'Star' : 'Remove star',
+    StarChange(:final on) => on ? 'Star' : 'Unstar',
     _ => 'Send',
   };
 
@@ -86,7 +86,7 @@ class WaitingPage extends StatelessWidget {
     final navigator = Navigator.of(context);
     final stopped = await model.cancel(change);
     if (!stopped) {
-      if (context.mounted) showToast(context, 'It was done just now.');
+      if (context.mounted) showToast(context, 'Done');
     } else if (change is SendChange) {
       await navigator.push(
         MaterialPageRoute<void>(

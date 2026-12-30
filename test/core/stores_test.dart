@@ -104,7 +104,7 @@ cat value''');
         password: 'x',
         ask: (_) async => null,
       ),
-      _mailError('Enter a mail address'),
+      _mailError('Address?'),
     );
   });
 }

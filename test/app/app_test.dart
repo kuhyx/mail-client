@@ -23,7 +23,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     app.main();
     await tester.pumpAndSettle();
-    expect(find.text('Add account'), findsOneWidget);
+    expect(find.text('Add'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -32,8 +32,8 @@ void main() {
     box.world.store.value = 'broken';
     await start(tester);
     box.world.store.value = null;
-    await tap(tester, 'Try again');
-    expect(find.text('Add account'), findsOneWidget);
+    await tap(tester, 'Retry');
+    expect(find.text('Add'), findsOneWidget);
   });
 
   testWidgets('marks unread messages with a dot too', (tester) async {
@@ -57,15 +57,15 @@ void main() {
       summary: line(a, '2', subject: ' '),
     );
     await start(tester, width: 1200);
-    expect(find.text('Pick a message.'), findsOneWidget);
+    expect(find.bySemanticsLabel('Pick a message.'), findsOneWidget);
     await tap(tester, 'Subject 2');
-    expect(find.text('(empty message)'), findsOneWidget);
-    expect(find.byTooltip('Reply all'), findsNothing);
+    expect(find.text('(empty)'), findsOneWidget);
+    expect(find.byTooltip('Everyone'), findsNothing);
     final reader = tester.getRect(find.byType(Reader));
     expect(reader.top, tester.getRect(find.byType(AppBar).last).bottom);
     expect(reader.bottom, 900);
     // The page behind has the menu; the message has no page to go back to.
-    expect(find.byTooltip('Open navigation menu'), findsOneWidget);
+    expect(find.byTooltip('Menu'), findsOneWidget);
     await tap(tester, 'Subject 1');
     expect(find.textContaining('bill.zip'), findsOneWidget);
   });
@@ -78,7 +78,7 @@ void main() {
     await press(tester, 'Delete');
     expect(find.byType(Reader), findsNothing);
     expect(find.text('Subject 1'), findsNothing);
-    expect(find.text('Message moved to the trash.'), findsOneWidget);
+    expect(find.text('Deleted'), findsOneWidget);
     await tap(tester, 'Undo');
     expect(moved[Place.inbox], ['1']);
     await tester.pumpWidget(const SizedBox());
@@ -86,7 +86,7 @@ void main() {
     await tap(tester, 'Subject 1');
     await press(tester, 'Archive');
     expect(moved[Place.archive], ['1']);
-    expect(find.text('Pick a message.'), findsOneWidget);
+    expect(find.bySemanticsLabel('Pick a message.'), findsOneWidget);
   });
 
   testWidgets('swipes left to delete and right to archive', (tester) async {
@@ -113,7 +113,7 @@ void main() {
     backend.failure = null;
     await swipe('2', 300);
     expect(backend.moved[Place.archive], ['2']);
-    expect(find.text('Message archived.'), findsOneWidget);
+    expect(find.text('Archived'), findsOneWidget);
   });
 
   testWidgets('moves all selected messages at once', (tester) async {
@@ -125,24 +125,24 @@ void main() {
     await tester.tap(find.byKey(const ValueKey((b, '2'))));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('2 selected'), findsOneWidget);
-    await press(tester, 'Clear selection');
+    await press(tester, 'Clear');
     await tester.longPress(find.byKey(const ValueKey((b, '2'))));
     await tester.pumpAndSettle();
-    await press(tester, 'Archive selected');
+    await press(tester, 'Archive');
     expect(box.world.backends[b]!.moved[Place.archive], ['2']);
     // A double tap must not hit another button.
-    final place = tester.getCenter(find.byTooltip('Select all'));
-    await press(tester, 'Select all');
+    final place = tester.getCenter(find.byTooltip('All'));
+    await press(tester, 'All');
     expect(find.bySemanticsLabel('3 selected'), findsOneWidget);
-    expect(tester.getCenter(find.byTooltip('Select all')), place);
+    expect(tester.getCenter(find.byTooltip('All')), place);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Inbox'), findsOneWidget);
-    await press(tester, 'Select all');
-    await press(tester, 'Delete selected');
+    await press(tester, 'All');
+    await press(tester, 'Delete');
     expect(box.world.backends[a]!.moved[Place.trash], ['1', '2']);
-    expect(find.text('3 messages moved to the trash.'), findsOneWidget);
-    expect(find.text('No messages.'), findsOneWidget);
+    expect(find.text('Deleted: 3'), findsOneWidget);
+    expect(find.text('Empty'), findsOneWidget);
   });
 
   testWidgets('shows folders, accounts, problems and older mail', (
@@ -163,32 +163,32 @@ void main() {
     await start(tester);
     expect(find.textContaining('down'), findsOneWidget);
     box.world.backends[b]!.failure = null;
-    await tap(tester, 'Try again');
+    await tap(tester, 'Retry');
     expect(find.textContaining('down'), findsNothing);
 
     Future<void> menu(String entry) async {
-      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.tap(find.byTooltip('Menu'));
       await tester.pumpAndSettle();
       await tap(tester, entry);
     }
 
     await menu(b);
     expect(find.text('Inbox · $b'), findsOneWidget);
-    await menu('All accounts');
+    await menu('All');
     await menu('Sent');
     expect(find.text('To: Zoe'), findsWidgets);
-    await tester.scrollUntilVisible(find.text('Load older messages'), 5000);
-    await tap(tester, 'Load older messages');
+    await tester.scrollUntilVisible(find.text('Older'), 5000);
+    await tap(tester, 'Older');
     await tester.scrollUntilVisible(find.text('Subject oldest'), 500);
 
     await menu(b);
-    expect(find.text('No messages.'), findsOneWidget);
-    await tester.tap(find.byTooltip('Open navigation menu'));
+    expect(find.text('Empty'), findsOneWidget);
+    await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Remove $b'));
     await tester.pumpAndSettle();
     await tap(tester, 'Cancel');
-    await tester.tap(find.byTooltip('Open navigation menu'));
+    await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Remove $b'));
     await tester.pumpAndSettle();

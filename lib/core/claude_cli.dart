@@ -82,10 +82,7 @@ class ClaudeCli {
         includeParentEnvironment: false,
       );
     } on ProcessException {
-      throw const MailException(
-        'Claude Code does not start on this PC. Install it and sign in with '
-        'your plan.',
-      );
+      throw const MailException('Install: "Claude Code"');
     }
     var late = false;
     final timer = Timer(time, () => late = process.kill());
@@ -99,7 +96,7 @@ class ClaudeCli {
     ]);
     await process.exitCode;
     timer.cancel();
-    if (late) throw const MailException('Claude took too long. Try again.');
+    if (late) throw const MailException('Timeout');
     return _answer(output, errors);
   }
 
@@ -117,9 +114,9 @@ class ClaudeCli {
     }
     final why = result is Map ? '${result['result'] ?? ''}' : errors.trim();
     throw MailException(
-      'Claude gave no answer. '
-              '${why.length > 300 ? why.substring(0, 300) : why}'
-          .trim(),
+      why.isEmpty
+          ? 'Unanswered'
+          : 'Unanswered: ${why.length > 300 ? why.substring(0, 300) : why}',
     );
   }
 }

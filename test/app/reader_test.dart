@@ -25,7 +25,7 @@ void main() {
     expect(find.textContaining('bill.zip'), findsOneWidget);
     expect(box.world.backends[a]!.marked, ['1']);
 
-    await press(tester, 'Reply all');
+    await press(tester, 'Everyone');
     expect(find.text('cy@x.pl'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('body')), 'Fine.');
     await tap(tester, 'Send');
@@ -33,7 +33,7 @@ void main() {
     expect(sent.subject, 'Re: Subject 1');
     expect(sent.body, 'Fine.');
     expect(sent.replyTo?.summary.id, '1');
-    expect(find.text('Sent.'), findsOneWidget);
+    expect(find.text('Sent'), findsOneWidget);
     await press(tester, 'Reply');
     expect(find.text('cy@x.pl'), findsNothing);
   });
@@ -73,12 +73,12 @@ void main() {
     expect(find.textContaining(' · 2 files'), findsOneWidget);
     expect(find.text('ann@x.pl'), findsOneWidget);
     expect(find.textContaining('Cc: cy@x.pl'), findsNothing);
-    await press(tester, 'Sender and recipients');
+    await press(tester, 'Details');
     expect(
       find.textContaining('From: Ann <ann@x.pl>\nTo: $a\nCc: cy@x.pl\n'),
       findsOneWidget,
     );
-    await press(tester, 'Sender and recipients');
+    await press(tester, 'Details');
     expect(find.textContaining('Cc: cy@x.pl'), findsNothing);
   });
 
@@ -90,7 +90,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     await start(tester, width: 320);
     await tap(tester, 'Subject 1');
-    expect(find.byTooltip('Reply all'), findsOneWidget);
+    expect(find.byTooltip('Everyone'), findsOneWidget);
     expect(tester.getSize(find.byType(AppBar)).height, 56);
     expect(tester.takeException(), isNull);
   });
@@ -127,7 +127,7 @@ void main() {
     addTearDown(() => box.linkWorks = true);
     await tapLink();
     await tap(tester, 'Open');
-    expect(find.textContaining('No app on this device'), findsOneWidget);
+    expect(find.text('Unsupported'), findsOneWidget);
   });
 
   testWidgets('retries a message that fails to load', (tester) async {
@@ -143,7 +143,7 @@ void main() {
     expect(find.text('This is gone.'), findsOneWidget);
     expect(backend.moved, isEmpty);
     backend.messages['1'] = message;
-    await tap(tester, 'Try again');
+    await tap(tester, 'Retry');
     expect(find.textContaining('bill.zip'), findsOneWidget);
   });
 

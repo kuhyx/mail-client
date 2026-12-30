@@ -4,14 +4,14 @@ import 'package:mail_client/core/models.dart';
 
 /// Lets the user choose files to send. Empty when they change their mind.
 Future<List<AttachedFile>> pickFiles() async => [
-  for (final file in await FilePicker.pickFiles(dialogTitle: 'Attach files'))
+  for (final file in await FilePicker.pickFiles(dialogTitle: 'Attach'))
     AttachedFile(file.name, await file.readAsBytes()),
 ];
 
 /// Lets the user choose where [file] goes; false when they change their mind.
 Future<bool> saveFile(AttachedFile file) async {
   final place = await FilePicker.saveFile(
-    dialogTitle: 'Save the file',
+    dialogTitle: 'Save',
     fileName: safeFileName(file.name),
     bytes: file.bytes,
   );

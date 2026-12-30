@@ -157,7 +157,7 @@ class _ReaderState extends State<Reader> {
     spacing: 12,
     children: [
       Text(problemText(error), textAlign: TextAlign.center),
-      FilledButton(onPressed: _retry, child: const Text('Try again')),
+      FilledButton(onPressed: _retry, child: const Text('Retry')),
     ],
   );
 
@@ -178,7 +178,7 @@ class _ReaderState extends State<Reader> {
         if (toAll != null && toAll.cc.isNotEmpty)
           IconButton(
             onPressed: () => widget.onReply(toAll),
-            tooltip: 'Reply all',
+            tooltip: 'Everyone',
             icon: const Icon(Icons.reply_all),
           ),
         IconButton(
@@ -204,7 +204,7 @@ class _ReaderState extends State<Reader> {
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.25, // More would not fit into the bar.
       child: Tooltip(
-        message: 'Sender and recipients',
+        message: 'Details',
         child: AppTap(
           onTap: () => setState(() => _details = !_details),
           child: Column(
@@ -290,7 +290,7 @@ class _ReaderState extends State<Reader> {
             children: [
               Expanded(
                 child: SelectableText(
-                  subject.isEmpty ? '(no subject)' : subject,
+                  subject.isEmpty ? '(untitled)' : subject,
                   style: const TextStyle(
                     fontSize: AppTextSize.body,
                     fontWeight: FontWeight.w700,
@@ -299,10 +299,12 @@ class _ReaderState extends State<Reader> {
                 ),
               ),
               if (analyst != null)
-                IconButton(
-                  onPressed: reading == null ? ask : null,
-                  tooltip: 'Ask Claude: do I need to do anything?',
-                  icon: const Icon(Icons.auto_awesome),
+                AppTip(
+                  word: 'Claude',
+                  child: IconButton(
+                    onPressed: reading == null ? ask : null,
+                    icon: const Icon(Icons.auto_awesome),
+                  ),
                 ),
               if (widget.model.folder.hasStars) _starButton(),
             ],

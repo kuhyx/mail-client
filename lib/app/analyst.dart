@@ -74,7 +74,7 @@ class Analyst extends ChangeNotifier {
     final missing = [
       ...readable.unreadable,
       if (lost == 1) '1 picture' else if (lost > 1) '$lost pictures',
-      if (wholeBody(message).length > longestBody) 'the end of the text',
+      if (wholeBody(message).length > longestBody) 'ending',
     ];
     // Nobody waits for it any more, so it need not cost anything.
     if (stop.isCompleted) throw const MailException('Stopped.');

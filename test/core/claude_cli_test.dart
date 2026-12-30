@@ -59,26 +59,26 @@ echo '[{"type":"system"},{"is_error":false,"structured_output":{"a":1}}]'
   test('says why there is no answer', () async {
     await expectLater(
       cli('echo \'{"is_error":true,"result":"Limit reached"}\'')(ask, never),
-      fails('Claude gave no answer. Limit reached'),
+      fails('Unanswered: Limit reached'),
     );
     await expectLater(
       cli('echo ${'no' * 200} >&2')(ask, never),
-      fails('Claude gave no answer. nono'),
+      fails('Unanswered: nono'),
     );
     await expectLater(
       ClaudeCli(program: '${folder.path}/none')(ask, never),
-      fails('Install it'),
+      fails('Install:'),
     );
   });
 
   test('ends when it takes too long or is stopped', () async {
     await expectLater(
       cli('exec sleep 60', time: const Duration(milliseconds: 50))(ask, never),
-      fails('too long'),
+      fails('Timeout'),
     );
     await expectLater(
       cli('exec sleep 60')(ask, Future.value()),
-      fails('no answer'),
+      fails('Unanswered'),
     );
   });
 

@@ -38,6 +38,7 @@ class _AddAccountPageState extends State<AddAccountPage> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _busy = false;
+  bool _asking = false;
   String? _problem;
 
   @override
@@ -75,32 +76,34 @@ class _AddAccountPageState extends State<AddAccountPage> {
 
   Future<String?> _ask(ProtonQuestion question) async {
     if (!mounted) return null;
-    return await showDialog<String>(
+    // Nothing turns behind a question: now it is the user's turn.
+    setState(() => _asking = true);
+    final answer = await showDialog<String>(
       context: context,
       barrierDismissible: false,
       builder: (context) => switch (question) {
         CodeQuestion() => const _TextQuestion(
-          title: 'Code from your authenticator app',
+          title: 'Code',
+          icon: Icons.pin,
           hidden: false,
         ),
         MailboxPasswordQuestion() => const _TextQuestion(
-          title: 'Mailbox password',
+          title: 'Mailbox',
+          icon: Icons.lock,
           hidden: true,
         ),
         PuzzleQuestion(:final page) => AlertDialog(
-          title: const Text('Proton wants to see a human'),
-          content: const Text(
-            'Open the puzzle in the browser and solve it. Then come back and '
-            'press Continue.',
-          ),
+          icon: const Icon(Icons.extension),
+          title: const Text('Puzzle'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Cancel'),
             ),
-            OutlinedButton(
+            OutlinedButton.icon(
               onPressed: () => widget.openLink(page),
-              child: const Text('Open puzzle'),
+              icon: const Icon(Icons.open_in_new),
+              label: const Text('Open'),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, ''),
@@ -110,13 +113,15 @@ class _AddAccountPageState extends State<AddAccountPage> {
         ),
       },
     );
+    if (mounted) setState(() => _asking = false);
+    return answer;
   }
 
   @override
   Widget build(BuildContext context) {
     final gmail = _kind == AccountKind.gmail;
     return Scaffold(
-      appBar: AppBar(title: const Text('Add account')),
+      appBar: AppBar(title: const Text('Account')),
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
@@ -138,21 +143,13 @@ class _AddAccountPageState extends State<AddAccountPage> {
                     : (kinds) => setState(() => _kind = kinds.single),
               ),
               const SizedBox(height: 16),
-              Text(
-                gmail
-                    ? 'Gmail lets apps in with an app password: 16 letters '
-                          'that Google makes for you. It needs 2-Step '
-                          'Verification to be on.'
-                    : 'Use your normal Proton password. It is not stored; only '
-                          'the session and the key to your mail are.',
-              ),
-              const SizedBox(height: AppSpacing.sm),
               if (gmail)
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: OutlinedButton(
+                  child: OutlinedButton.icon(
                     onPressed: () => widget.openLink(appPasswordsPage),
-                    child: const Text('Make an app password'),
+                    icon: const Icon(Icons.open_in_new),
+                    label: const Text('Code'),
                   ),
                 ),
               const SizedBox(height: AppSpacing.sm),
@@ -170,8 +167,15 @@ class _AddAccountPageState extends State<AddAccountPage> {
                 enabled: !_busy,
                 obscureText: true,
                 onSubmitted: (_) => _add(),
+                // Gmail takes no normal password here: the dots are the
+                // shape of the 16 letters that Google hands out.
                 decoration: InputDecoration(
-                  labelText: gmail ? 'App password' : 'Password',
+                  labelText: gmail ? 'Code' : 'Password',
+                  hintText: gmail ? '•••• •••• •••• ••••' : null,
+                  floatingLabelBehavior: gmail
+                      ? FloatingLabelBehavior.always
+                      : null,
+                  prefixIcon: Icon(gmail ? Icons.key : Icons.lock_outline),
                 ),
               ),
               if (_problem case final problem?)
@@ -186,7 +190,15 @@ class _AddAccountPageState extends State<AddAccountPage> {
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: _busy ? null : _add,
-                child: Text(_busy ? 'Signing in…' : 'Add'),
+                child: _busy && !_asking
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          semanticsLabel: 'Signing in…',
+                        ),
+                      )
+                    : const Text('Add'),
               ),
             ],
           ),
@@ -197,7 +209,9 @@ class _AddAccountPageState extends State<AddAccountPage> {
 }
 
 class _TextQuestion extends StatefulWidget {
-  const new({required this.title, required this.hidden});
+  const new({required this.title, required this.icon, required this.hidden});
+
+  final IconData icon;
 
   final String title;
   final bool hidden;
@@ -219,6 +233,7 @@ class _TextQuestionState extends State<_TextQuestion> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    icon: Icon(widget.icon),
     title: Text(widget.title),
     content: TextField(
       controller: _answer,

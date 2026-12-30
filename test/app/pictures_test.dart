@@ -298,10 +298,8 @@ void main() {
     Finder preview(String name) => find.byWidgetPredicate(
       (widget) => widget is FilePreview && widget.name == name,
     );
-    Finder sorry(Finder where) => find.descendant(
-      of: where,
-      matching: find.textContaining('cannot be shown here'),
-    );
+    Finder sorry(Finder where) =>
+        find.descendant(of: where, matching: find.text('Unreadable'));
 
     for (final name in ['photo.png', 'ticket.pdf', 'notes.txt']) {
       expect(preview(name), findsOneWidget);
@@ -313,7 +311,7 @@ void main() {
     expect(preview('bill.zip'), findsNothing);
     expect(find.text('Save bill.zip'), findsOneWidget);
     expect(find.text('Open'), findsNWidgets(6));
-    expect(find.textContaining('Save the file to read'), findsOneWidget);
+    expect(find.textContaining('✂ (truncated)'), findsOneWidget);
     // One after the other to keep them, and not again to show them.
     expect(backend.fetched, [0, 1, 2, 3, 4, 5, 6]);
     expect(pdf.drawn, [(0, 149), (0, 1238)]);

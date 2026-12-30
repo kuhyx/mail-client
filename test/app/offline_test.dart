@@ -39,21 +39,18 @@ void main() {
     await close(tester);
     box.world.connect(on: false);
     await start(tester);
-    expect(find.textContaining('Saved mail is shown.'), findsOneWidget);
+    expect(find.textContaining('Offline'), findsOneWidget);
     expect(find.text('Show'), findsNothing);
 
     await tap(tester, 'Subject 1');
     expect(find.textContaining('bill.zip'), findsOneWidget);
     await press(tester, 'Archive');
-    expect(
-      find.text('Message will be archived once you are online.'),
-      findsOneWidget,
-    );
+    expect(find.text('Queued'), findsOneWidget);
     expect(find.text('Subject 1'), findsNothing);
-    expect(find.textContaining('1 change will be made'), findsOneWidget);
+    expect(find.textContaining('Queued: 1'), findsOneWidget);
     await write(tester, 'zoe@x.pl');
-    expect(find.text('The mail goes out once you are online.'), findsOneWidget);
-    expect(find.textContaining('2 changes will be made'), findsOneWidget);
+    expect(find.text('Queued'), findsOneWidget);
+    expect(find.textContaining('Queued: 2'), findsOneWidget);
     await tap(tester, 'Show');
     expect(find.text('Archive'), findsOneWidget);
     expect(find.text('Subject 1'), findsOneWidget);
@@ -61,12 +58,12 @@ void main() {
 
     box.world.connect(on: true);
     await later(tester);
-    expect(find.text('Nothing waits any more.'), findsOneWidget);
+    expect(find.text('Empty'), findsOneWidget);
     expect(backend.moved[Place.archive], ['1']);
     expect(backend.sent, hasLength(1));
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.textContaining('No connection'), findsNothing);
+    expect(find.textContaining('Offline'), findsNothing);
   });
 
   testWidgets('gives up what waits, but not the text of a mail', (
@@ -80,9 +77,9 @@ void main() {
     await press(tester, 'Delete');
     await write(tester, 'zoe@x.pl');
     await tap(tester, 'Show');
-    expect(find.text('Move to the trash'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
     await tap(tester, 'Cancel');
-    expect(find.text('Move to the trash'), findsNothing);
+    expect(find.text('Delete'), findsNothing);
     await tap(tester, 'Edit');
     expect(find.byType(ComposePage), findsOneWidget);
     expect(find.text('zoe@x.pl'), findsOneWidget);
@@ -112,7 +109,7 @@ void main() {
     await tap(tester, 'Edit');
     gate.complete();
     await tester.pumpAndSettle();
-    expect(find.text('It was done just now.'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
     expect(backend.sent, hasLength(1));
     expect(find.byType(ComposePage), findsNothing);
   });
@@ -127,13 +124,13 @@ void main() {
     await write(tester, 'zoe@x.pl');
     backend.failure = const MailException('No such address.');
     await later(tester);
-    expect(find.textContaining('1 change could not be made.'), findsOneWidget);
+    expect(find.textContaining('Failed: 1'), findsOneWidget);
     await tap(tester, 'Show');
     expect(find.text('No such address.'), findsOneWidget);
     backend.failure = null;
-    await tap(tester, 'Try again');
+    await tap(tester, 'Retry');
     expect(backend.sent, hasLength(1));
-    expect(find.text('Nothing waits any more.'), findsOneWidget);
+    expect(find.text('Empty'), findsOneWidget);
   });
 
   testWidgets('shows stars and moves that wait', (tester) async {
@@ -143,13 +140,13 @@ void main() {
       [line(a, 'bad')],
     ];
     await start(tester);
-    await press(tester, 'Open navigation menu');
+    await press(tester, 'Menu');
     await tap(tester, 'Spam');
-    await press(tester, 'Select all');
-    await press(tester, 'Move selected to inbox');
+    await press(tester, 'All');
+    await press(tester, 'Restore');
     box.world.connect(on: false);
     await tap(tester, 'Undo');
-    await press(tester, 'Open navigation menu');
+    await press(tester, 'Menu');
     await tap(tester, 'Inbox');
     Future<void> star(String tooltip) async {
       await tester.tap(find.byTooltip(tooltip).last);
@@ -158,7 +155,7 @@ void main() {
 
     await star('Star');
     await tap(tester, 'Show');
-    expect(find.text('Move back'), findsOneWidget);
+    expect(find.text('Back'), findsOneWidget);
     expect(find.text('Star'), findsOneWidget);
     expect(find.text('Subject 2'), findsOneWidget);
     await tester.pageBack();
@@ -168,9 +165,9 @@ void main() {
     expect(backend.moved[Place.spam], ['bad']);
     expect(backend.stars, [('2', true)]);
     box.world.connect(on: false);
-    await star('Remove star');
+    await star('Unstar');
     await tap(tester, 'Show');
-    expect(find.text('Remove star'), findsOneWidget);
+    expect(find.text('Unstar'), findsOneWidget);
   });
 
   testWidgets('undoes a move once there is a connection', (tester) async {
@@ -181,9 +178,9 @@ void main() {
     await press(tester, 'Delete');
     box.world.connect(on: false);
     await tap(tester, 'Undo');
-    expect(find.text('This is undone once you are online.'), findsOneWidget);
+    expect(find.text('Queued'), findsOneWidget);
     await tap(tester, 'Show');
-    expect(find.text('Move to inbox'), findsOneWidget);
+    expect(find.text('Restore'), findsOneWidget);
     box.world.connect(on: true);
     await later(tester);
     expect(backend.moved[Place.inbox], ['1']);
@@ -197,9 +194,9 @@ void main() {
     await start(tester);
     box.world.connect(on: false);
     await write(tester, 'zoe@x.pl');
-    await press(tester, 'Open navigation menu');
+    await press(tester, 'Menu');
     await press(tester, 'Remove $a');
-    expect(find.textContaining('still waits'), findsOneWidget);
+    expect(find.textContaining('Unsynced: '), findsOneWidget);
     await tap(tester, 'Remove');
     expect(await box.world.accounts.load(), isEmpty);
   });

@@ -83,7 +83,7 @@ void main() {
     expect(await world.accounts.load(), hasLength(3));
 
     await run('add --kind gmail e@x.pl', answers: [null]);
-    expect(console.notes.single, contains('Enter the password.'));
+    expect(console.notes.single, contains('Password?'));
   });
 
   test('passes the questions of Proton on', () async {

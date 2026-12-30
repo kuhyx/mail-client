@@ -36,9 +36,36 @@ class Menu extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Remove $email?'),
-        content: Text(
-          'Its mail stays on the server.'
-          '${waits ? ' What still waits for a connection is lost.' : ''}',
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpacing.sm,
+          children: [
+            const Row(
+              spacing: AppSpacing.sm,
+              children: [
+                Icon(
+                  Icons.cloud_done_outlined,
+                  semanticLabel: 'Its mail stays on the server.',
+                ),
+                Text('Kept'),
+              ],
+            ),
+            if (waits)
+              Row(
+                spacing: AppSpacing.sm,
+                children: [
+                  const Icon(
+                    Icons.delete_outline,
+                    semanticLabel: 'What still waits for a connection is lost.',
+                  ),
+                  Text(
+                    'Unsynced: '
+                    '${model.waiting.where((c) => c.account == email).length}',
+                  ),
+                ],
+              ),
+          ],
         ),
         actions: [
           TextButton(
@@ -85,7 +112,7 @@ class Menu extends StatelessWidget {
         ),
       const Divider(),
       _entry(
-        'All accounts',
+        'All',
         Icons.all_inbox,
         isShown: model.only == null,
         onPressed: () => _show(model.folder, null),
@@ -118,12 +145,12 @@ class Menu extends StatelessWidget {
         MenuItemButton(
           leadingIcon: const Icon(Icons.add),
           onPressed: add,
-          child: const Text('Add account'),
+          child: const Text('Add'),
         ),
     ],
     builder: (context, menu, _) => IconButton(
       onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-      tooltip: 'Open navigation menu',
+      tooltip: 'Menu',
       icon: const Icon(Icons.menu),
     ),
   );

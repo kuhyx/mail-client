@@ -91,8 +91,8 @@ class Services {
     required Ask ask,
   }) async {
     final address = parseAddresses(email).firstOrNull?.email.toLowerCase();
-    if (address == null) throw const MailException('Enter a mail address.');
-    if (password.isEmpty) throw const MailException('Enter the password.');
+    if (address == null) throw const MailException('Address?');
+    if (password.isEmpty) throw const MailException('Password?');
     final account = switch (kind) {
       AccountKind.gmail => Account(
         kind: kind,

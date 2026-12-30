@@ -16,7 +16,7 @@ void main() {
   final MailboxApp(:start, :tap, :press, :mail) = box;
 
   Future<void> show(WidgetTester tester, String folder) async {
-    await press(tester, 'Open navigation menu');
+    await press(tester, 'Menu');
     await tap(tester, folder);
   }
 
@@ -32,6 +32,17 @@ void main() {
     ),
     matching: find.byTooltip(tooltip),
   );
+
+  /// The star button of the selection bar; the rows have their own.
+  Future<void> bar(WidgetTester tester, String tooltip) async {
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byTooltip(tooltip),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
 
   // One message in each folder but the inbox.
   Future<FakeBackend> folders() async {
@@ -65,7 +76,7 @@ void main() {
       expect(find.textContaining('To: '), findsNWidgets(id == 'sent' ? 1 : 0));
       // The services hide the stars of spam and removed mail.
       final stars = id != 'spam' && id != 'trash';
-      final star = id == 'starred' ? 'Remove star' : 'Star';
+      final star = id == 'starred' ? 'Unstar' : 'Star';
       expect(inRow(id, star), stars ? findsOneWidget : findsNothing);
     }
   });
@@ -76,7 +87,7 @@ void main() {
     await show(tester, 'Archive');
     await swipe(tester, 'archive', 300);
     expect(backend.moved[Place.inbox], ['archive']);
-    expect(find.text('Message moved to the inbox.'), findsOneWidget);
+    expect(find.text('Restored'), findsOneWidget);
     await tap(tester, 'Undo');
     expect(backend.moved[Place.archive], ['archive']);
 
@@ -84,7 +95,7 @@ void main() {
     await tap(tester, 'Subject spam');
     expect(find.byTooltip('Archive'), findsNothing);
     expect(find.byTooltip('Star'), findsNothing);
-    await press(tester, 'Move to inbox');
+    await press(tester, 'Restore');
     expect(find.byType(Reader), findsNothing);
     expect(backend.moved[Place.inbox], ['archive', 'spam']);
 
@@ -92,12 +103,12 @@ void main() {
     // It is there already.
     await swipe(tester, 'trash', -300);
     expect(backend.moved[Place.trash], isNull);
-    await press(tester, 'Select all');
-    expect(find.byTooltip('Delete selected'), findsNothing);
-    expect(find.byTooltip('Star selected'), findsNothing);
-    await press(tester, 'Move selected to inbox');
+    await press(tester, 'All');
+    expect(find.byTooltip('Delete'), findsNothing);
+    expect(find.byTooltip('Star'), findsNothing);
+    await press(tester, 'Restore');
     expect(backend.moved[Place.inbox], ['archive', 'spam', 'trash']);
-    expect(find.text('No messages.'), findsOneWidget);
+    expect(find.text('Empty'), findsOneWidget);
 
     // A swipe could mean the star or the message.
     await show(tester, 'Starred');
@@ -114,26 +125,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(backend.stars, [('2', true)]);
     expect(find.byType(Reader), findsNothing);
-    expect(inRow('2', 'Remove star'), findsOneWidget);
+    expect(inRow('2', 'Unstar'), findsOneWidget);
 
     backend.failure = const MailException('down');
-    await tester.tap(inRow('2', 'Remove star'));
+    await tester.tap(inRow('2', 'Unstar'));
     await tester.pumpAndSettle();
     expect(find.text('down'), findsOneWidget);
-    expect(inRow('2', 'Remove star'), findsOneWidget);
+    expect(inRow('2', 'Unstar'), findsOneWidget);
     backend.failure = null;
 
     await show(tester, 'Starred');
     expect(find.text('Subject 2'), findsOneWidget);
-    await tester.tap(inRow('2', 'Remove star'));
+    await tester.tap(inRow('2', 'Unstar'));
     await tester.pumpAndSettle();
     // It stays for a moment, in case that was a slip.
     await tester.tap(inRow('2', 'Star'));
     await tester.pumpAndSettle();
     expect(backend.stars, [('2', true), ('2', false), ('2', true)]);
-    await tester.tap(inRow('2', 'Remove star'));
+    await tester.tap(inRow('2', 'Unstar'));
     await tester.pumpAndSettle();
-    await press(tester, 'Fetch new mail');
+    await press(tester, 'Refresh');
     expect(find.text('Subject 2'), findsNothing);
   });
 
@@ -142,17 +153,17 @@ void main() {
     await start(tester);
     await tester.tap(inRow('1', 'Star'));
     await tester.pumpAndSettle();
-    await press(tester, 'Select all');
+    await press(tester, 'All');
     final title = tester.renderObject<RenderParagraph>(
       find.descendant(of: find.text('2'), matching: find.byType(RichText)),
     );
     expect(title.didExceedMaxLines, isFalse);
     // One of them has none yet.
-    await press(tester, 'Star selected');
+    await bar(tester, 'Star');
     expect(find.text('Inbox'), findsOneWidget);
-    expect(find.byTooltip('Remove star'), findsNWidgets(2));
-    await press(tester, 'Select all');
-    await press(tester, 'Remove star from selected');
+    expect(find.byTooltip('Unstar'), findsNWidgets(2));
+    await press(tester, 'All');
+    await bar(tester, 'Unstar');
     expect(find.byTooltip('Star'), findsNWidgets(2));
     expect(backend.stars.sublist(1), [
       ('1', true),
@@ -168,11 +179,11 @@ void main() {
     await tap(tester, 'Subject 1');
     await press(tester, 'Star');
     expect(backend.stars, [('1', true)]);
-    expect(find.byTooltip('Remove star'), findsOneWidget);
+    expect(find.byTooltip('Unstar'), findsOneWidget);
     backend.failure = const MailException('down');
-    await press(tester, 'Remove star');
+    await press(tester, 'Unstar');
     expect(find.text('down'), findsOneWidget);
-    expect(find.byTooltip('Remove star'), findsOneWidget);
+    expect(find.byTooltip('Unstar'), findsOneWidget);
     backend.failure = null;
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -180,11 +191,11 @@ void main() {
     // It leaves the list, but stays open and can have its star back.
     await show(tester, 'Starred');
     await tap(tester, 'Subject 1');
-    await press(tester, 'Remove star');
+    await press(tester, 'Unstar');
     await tester.pump(refreshEvery);
     await tester.pumpAndSettle();
     await press(tester, 'Star');
-    expect(find.byTooltip('Remove star'), findsOneWidget);
+    expect(find.byTooltip('Unstar'), findsOneWidget);
     expect(backend.stars.sublist(1), [('1', false), ('1', true)]);
   });
 
@@ -194,6 +205,6 @@ void main() {
     await tap(tester, 'Subject 1');
     await tester.tap(inRow('1', 'Star'));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Remove star'), findsNWidgets(2));
+    expect(find.byTooltip('Unstar'), findsNWidgets(2));
   });
 }

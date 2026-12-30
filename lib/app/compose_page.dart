@@ -73,7 +73,7 @@ class _ComposePageState extends State<ComposePage> {
     });
     try {
       final to = parseAddresses(_to.text);
-      if (to.isEmpty) throw const MailException('Say who gets it.');
+      if (to.isEmpty) throw const MailException('Recipient?');
       final sent = await widget.model.send(
         _from,
         Draft(
@@ -87,10 +87,7 @@ class _ComposePageState extends State<ComposePage> {
       );
       navigator.pop();
       if (!screen.mounted) return;
-      showToast(
-        screen,
-        sent ? 'Sent.' : 'The mail goes out once you are online.',
-      );
+      showToast(screen, sent ? 'Sent' : 'Queued');
     } on Object catch (error) {
       if (!mounted) return;
       setState(() {
@@ -123,16 +120,21 @@ class _ComposePageState extends State<ComposePage> {
     final leave = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Throw this message away?'),
+        icon: const Icon(Icons.delete_outline),
+        title: Text(
+          _subject.text.trim().isEmpty
+              ? 'Discard?'
+              : 'Discard: ${_subject.text.trim()}',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Keep writing'),
+            child: const Text('Keep'),
           ),
           FilledButton(
             style: AppButton.filled(AppButtonTone.danger),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Throw away'),
+            child: const Text('Discard'),
           ),
         ],
       ),
@@ -163,11 +165,11 @@ class _ComposePageState extends State<ComposePage> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('New message'),
+          title: const Text('New'),
           actions: [
             IconButton(
               onPressed: _sending || _attaching ? null : _attach,
-              tooltip: 'Attach files',
+              tooltip: 'Attach',
               icon: const Icon(Icons.attach_file),
             ),
             Padding(
@@ -237,7 +239,7 @@ class _ComposePageState extends State<ComposePage> {
               minLines: 12,
               maxLines: null,
               autofocus: widget.start.replyTo != null,
-              decoration: const InputDecoration(hintText: 'Your message'),
+              decoration: const InputDecoration(hintText: 'Message'),
             ),
           ],
         ),

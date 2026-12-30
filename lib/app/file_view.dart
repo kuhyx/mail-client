@@ -11,8 +11,9 @@ import 'package:mail_client/core/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
 
-const _sorry = Text(
-  'This file cannot be shown here. Save it to open it in another app.',
+const _sorry = Column(
+  mainAxisSize: MainAxisSize.min,
+  children: [Icon(Icons.visibility_off_outlined, size: 48), Text('Unreadable')],
 );
 
 // Not on the white behind a picture: the words of the dark theme are light.
@@ -141,7 +142,7 @@ class FilePreview extends StatelessWidget {
 String _words(Uint8List bytes, int most) {
   final text = utf8.decode(bytes, allowMalformed: true);
   if (text.length <= most) return text;
-  return '${text.substring(0, most)}\n\n(Save the file to read the rest.)';
+  return '${text.substring(0, most)}\n\n✂ (truncated)';
 }
 
 class _Loaded extends StatelessWidget {

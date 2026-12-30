@@ -84,13 +84,11 @@ class MessageList extends StatelessWidget {
     final waiting = model.waiting;
     final refused = waiting.where((change) => change.problem != null).length;
     if (!model.offline && waiting.isEmpty) return null;
-    String some(int count) => count == 1 ? '1 change' : '$count changes';
     return AppBanner(
       [
-        if (model.offline) 'No connection. Saved mail is shown.',
-        if (waiting.length > refused)
-          '${some(waiting.length - refused)} will be made once you are online.',
-        if (refused > 0) '${some(refused)} could not be made.',
+        if (model.offline) 'Offline',
+        if (waiting.length > refused) 'Queued: ${waiting.length - refused}',
+        if (refused > 0) 'Failed: $refused',
       ].join('\n'),
       tone: refused > 0 ? AppPillTone.danger : AppPillTone.neutral,
       icon: model.offline ? Icons.cloud_off : Icons.error_outline,
@@ -113,7 +111,7 @@ class MessageList extends StatelessWidget {
     icon: Icons.error_outline,
     action: OutlinedButton(
       onPressed: model.refresh,
-      child: const Text('Try again'),
+      child: const Text('Retry'),
     ),
   );
 
@@ -167,7 +165,7 @@ class MessageList extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            line.subject.isEmpty ? '(no subject)' : line.subject,
+            line.subject.isEmpty ? '(untitled)' : line.subject,
             style: style,
             overflow: TextOverflow.ellipsis,
           ),
@@ -228,9 +226,9 @@ class MessageList extends StatelessWidget {
       child: model.hasMore
           ? OutlinedButton(
               onPressed: model.loading ? null : model.more,
-              child: const Text('Load older messages'),
+              child: const Text('Older'),
             )
-          : Text(empty && !model.loading ? 'No messages.' : ''),
+          : Text(empty && !model.loading ? 'Empty' : ''),
     ),
   );
 }

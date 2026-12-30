@@ -37,7 +37,7 @@ void main() {
       await tap(tester, a);
       await tap(tester, b);
       await tap(tester, 'Send');
-      expect(find.text('Say who gets it.'), findsOneWidget);
+      expect(find.text('Recipient?'), findsOneWidget);
       await tester.enterText(field('To'), 'nobody');
       await tap(tester, 'Send');
       expect(find.text('"nobody" is not a mail address.'), findsOneWidget);
@@ -59,7 +59,7 @@ void main() {
       expect(find.text('Sending…'), findsOneWidget);
       gate.complete();
       await tester.pumpAndSettle();
-      expect(find.text('Sent.'), findsOneWidget);
+      expect(find.text('Sent'), findsOneWidget);
       final draft = world.backends[b]!.sent.single;
       expect(draft.subject, 'Hello');
       expect(draft.recipients, ['z@x.pl', 'c@x.pl']);
@@ -71,7 +71,7 @@ void main() {
       AttachedFile file(String name) => AttachedFile(name, Uint8List(3));
       await start(tester, [a]);
       await tap(tester, 'Write');
-      final attach = find.byTooltip('Attach files');
+      final attach = find.byTooltip('Attach');
       Future<void> pick() async {
         await tester.tap(attach);
         await tester.pumpAndSettle();
@@ -113,17 +113,17 @@ void main() {
       final picker = FakePicker()..picks = [AttachedFile('a', Uint8List(1))];
       await start(tester, [a]);
       await tap(tester, 'Write');
-      await tester.tap(find.byTooltip('Attach files'));
+      await tester.tap(find.byTooltip('Attach'));
       await tester.pumpAndSettle();
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tap(tester, 'Throw away');
+      await tap(tester, 'Discard');
       expect(find.text('Write'), findsOneWidget);
 
       // Closing the page while the dialog is open is fine too.
       await tap(tester, 'Write');
       picker.gate = Completer();
-      await tester.tap(find.byTooltip('Attach files'));
+      await tester.tap(find.byTooltip('Attach'));
       await tester.pump();
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
@@ -152,11 +152,11 @@ void main() {
       await tester.pump();
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tap(tester, 'Keep writing');
+      await tap(tester, 'Keep');
       expect(find.text('Precious'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tap(tester, 'Throw away');
+      await tap(tester, 'Discard');
       expect(find.text('Write'), findsOneWidget);
     });
 
@@ -194,23 +194,24 @@ void main() {
     testWidgets('adds a Gmail account', (tester) async {
       catchLinks(tester);
       await start(tester, []);
-      await tap(tester, 'Add account');
-      await tap(tester, 'Make an app password');
+      await tap(tester, 'Add');
+      await tester.tap(find.byIcon(Icons.open_in_new));
+      await tester.pumpAndSettle();
       expect(opened, ['$appPasswordsPage']);
       await tap(tester, 'Add');
-      expect(find.text('Enter a mail address.'), findsOneWidget);
+      expect(find.text('Address?'), findsOneWidget);
       await tester.enterText(field('Address'), 'New@x.pl');
-      await tester.enterText(field('App password'), 'abcd efgh');
+      await tester.enterText(field('Code'), 'abcd efgh');
       final gate = (world.backends['new@x.pl'] = FakeBackend()).gate =
           Completer();
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
-      expect(find.text('Signing in…'), findsOneWidget);
+      expect(find.bySemanticsLabel('Signing in…'), findsOneWidget);
       // The keyboard's own button works while the other one is off.
-      tester.widget<TextField>(field('App password')).onSubmitted!('');
+      tester.widget<TextField>(field('Code')).onSubmitted!('');
       gate.complete();
       await tester.pumpAndSettle();
-      expect(find.text('No messages.'), findsOneWidget);
+      expect(find.text('Empty'), findsOneWidget);
       final account = (await world.accounts.load()).single;
       expect(account.secrets['password'], 'abcdefgh');
     });
@@ -218,9 +219,9 @@ void main() {
     testWidgets('answers what Proton asks', (tester) async {
       catchLinks(tester);
       await start(tester, [a]);
-      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.tap(find.byTooltip('Menu'));
       await tester.pumpAndSettle();
-      await tap(tester, 'Add account');
+      await tap(tester, 'Add');
       await tap(tester, 'Proton');
       await tester.enterText(field('Address'), b);
       await tester.enterText(field('Password'), 'pw');
@@ -248,17 +249,17 @@ void main() {
       await tap(tester, 'Cancel');
       expect(find.text('Sign-in cancelled.'), findsOneWidget);
       await tap(tester, 'Add');
-      await tap(tester, 'Open puzzle');
+      await tap(tester, 'Open');
       expect(opened, ['https://verify.proton.me/?x=1']);
       await tap(tester, 'Continue');
       await tap(tester, 'Cancel');
       await tap(tester, 'Add');
       await tap(tester, 'Continue');
-      expect(find.text('Code from your authenticator app'), findsOneWidget);
+      expect(find.text('Code'), findsOneWidget);
       await tester.enterText(dialog, '123456');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
-      expect(find.text('Mailbox password'), findsOneWidget);
+      expect(find.text('Mailbox'), findsOneWidget);
       await tester.enterText(dialog, 'second');
       await tap(tester, 'Continue');
       expect(answers, [null, '', null, '', '123456', 'second']);
@@ -273,7 +274,7 @@ void main() {
           await gate.future;
           return await work(ask);
         };
-        await tap(tester, 'Add account');
+        await tap(tester, 'Add');
         await tap(tester, 'Proton');
         await tester.enterText(field('Address'), b);
         await tester.enterText(field('Password'), 'pw');
@@ -303,7 +304,7 @@ void main() {
           ask: (_) async => null,
         ),
       );
-      expect(find.text('No messages.'), findsOneWidget);
+      expect(find.text('Empty'), findsOneWidget);
     });
   });
 
