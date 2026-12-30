@@ -191,13 +191,7 @@ class _AddAccountPageState extends State<AddAccountPage> {
               FilledButton(
                 onPressed: _busy ? null : _add,
                 child: _busy && !_asking
-                    ? const SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          semanticsLabel: 'Signing in…',
-                        ),
-                      )
+                    ? const AppProgress.small(semanticsLabel: 'Signing in…')
                     : const Text('Add'),
               ),
             ],
