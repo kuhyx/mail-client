@@ -47,33 +47,57 @@ class FilePage extends StatelessWidget {
   final VoidCallback onSave;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(name),
-      actions: [
-        IconButton(
-          onPressed: onSave,
-          tooltip: 'Save',
-          icon: const Icon(Icons.save_alt),
+  Widget build(BuildContext context) => AppPage(
+    name: name,
+    actions: [
+      IconButton(
+        onPressed: onSave,
+        tooltip: 'Save',
+        icon: const Icon(Icons.save_alt),
+      ),
+    ],
+    body: Column(
+      children: [
+        Expanded(child: _content()),
+        // The name, beside the floating buttons and not under them.
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.md,
+              // Two buttons: Save, and Back where the system has none.
+              kMinInteractiveDimension * 2 + AppSpacing.md * 2,
+              AppSpacing.md,
+            ),
+            child: SizedBox(
+              height: kMinInteractiveDimension,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis),
+              ),
+            ),
+          ),
         ),
       ],
     ),
-    body: _Loaded(
-      file: file,
-      builder: (bytes) => switch (kind) {
-        FileKind.picture => _Zoom(
-          child: ColoredBox(
-            color: Colors.white,
-            child: Image.memory(bytes, errorBuilder: _broken),
-          ),
+  );
+
+  Widget _content() => _Loaded(
+    file: file,
+    builder: (bytes) => switch (kind) {
+      FileKind.picture => _Zoom(
+        child: ColoredBox(
+          color: Colors.white,
+          child: Image.memory(bytes, errorBuilder: _broken),
         ),
-        FileKind.pdf => _PdfPages(bytes),
-        FileKind.text => SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: SelectableText(_words(bytes, _mostCharacters)),
-        ),
-      },
-    ),
+      ),
+      FileKind.pdf => _PdfPages(bytes),
+      FileKind.text => SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: SelectableText(_words(bytes, _mostCharacters)),
+      ),
+    },
   );
 }
 
@@ -199,9 +223,21 @@ class _PdfPagesState extends State<_PdfPages> {
 
   void _zoom(int page) => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (context) => Scaffold(
-        appBar: AppBar(title: Text('Page ${page + 1}')),
-        body: _Zoom(child: _PdfPage(widget.bytes, page, width: 2480)),
+      builder: (context) => AppPage(
+        name: 'Page ${page + 1}',
+        body: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: _Zoom(child: _PdfPage(widget.bytes, page, width: 2480)),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                child: Text('Page ${page + 1}'),
+              ),
+            ],
+          ),
+        ),
       ),
     ),
   );

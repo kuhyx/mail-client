@@ -138,7 +138,7 @@ class _HomePageState extends State<HomePage> {
   void _open(MailSummary line, {required bool beside}) {
     setState(() => _selected = beside ? line : null);
     if (beside) return;
-    _push(Scaffold(body: _reader(line, beside: false)));
+    _push(_reader(line, beside: false));
   }
 
   @override
@@ -168,60 +168,46 @@ class _HomePageState extends State<HomePage> {
           icon: const Icon(Icons.select_all),
         ),
       );
-      final page = Scaffold(
-        appBar: picked.isNotEmpty
-            ? AppBar(
-                leading: IconButton(
-                  onPressed: () => setState(_picked.clear),
-                  tooltip: 'Clear',
-                  icon: const Icon(Icons.close),
-                ),
-                // More would not fit beside the buttons on a phone.
-                title: Text(
-                  '${picked.length}',
-                  semanticsLabel: '${picked.length} selected',
-                ),
-                actions: [
-                  ...moves.take(moves.length - 1).map(mover),
-                  if (hasStars)
-                    IconButton(
-                      onPressed: () {
-                        setState(_picked.clear);
-                        unawaited(_star(picked, on: unstarred));
-                      },
-                      tooltip: unstarred ? 'Star' : 'Unstar',
-                      icon: Icon(unstarred ? Icons.star_outline : Icons.star),
-                    ),
-                  // Where it is in the other bar: a second tap there
-                  // must not move anything.
-                  selectAll,
-                  mover(moves.last),
-                ],
-              )
-            : AppBar(
-                leading: hasAccounts
-                    ? Menu(
-                        model: _model,
-                        onAdd: widget.services.canChangeAccounts ? _add : null,
-                        onShow: () => setState(() {
-                          _selected = null;
-                          _picked.clear();
-                        }),
-                      )
-                    : null,
-                title: Text(
-                  _model.only == null ? title : '$title · ${_model.only}',
-                ),
-                actions: [
-                  if (lines.isNotEmpty) selectAll,
-                  if (hasAccounts)
-                    IconButton(
-                      onPressed: _model.refresh,
-                      tooltip: 'Refresh',
-                      icon: const Icon(Icons.refresh),
-                    ),
-                ],
+      final page = AppPage(
+        name: title,
+        actions: [
+          if (picked.isNotEmpty) ...[
+            IconButton(
+              onPressed: () => setState(_picked.clear),
+              tooltip: 'Clear',
+              icon: const Icon(Icons.close),
+            ),
+            ...moves.take(moves.length - 1).map(mover),
+            if (hasStars)
+              IconButton(
+                onPressed: () {
+                  setState(_picked.clear);
+                  unawaited(_star(picked, on: unstarred));
+                },
+                tooltip: unstarred ? 'Star' : 'Unstar',
+                icon: Icon(unstarred ? Icons.star_outline : Icons.star),
               ),
+            // Second from the end with and without a choice: a second tap
+            // there must not move anything.
+            selectAll,
+            mover(moves.last),
+          ] else if (hasAccounts) ...[
+            Menu(
+              model: _model,
+              onAdd: widget.services.canChangeAccounts ? _add : null,
+              onShow: () => setState(() {
+                _selected = null;
+                _picked.clear();
+              }),
+            ),
+            if (lines.isNotEmpty) selectAll,
+            IconButton(
+              onPressed: _model.refresh,
+              tooltip: 'Refresh',
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ],
         floatingActionButton: hasAccounts
             ? FloatingActionButton.extended(
                 onPressed: () => _compose(

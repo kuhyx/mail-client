@@ -164,7 +164,8 @@ void main() {
     await tap(tester, picture('Wide'));
     expect(find.byType(FilePage), findsNothing);
     expect(find.byType(AppPhotoViewer), findsOneWidget);
-    await tap(tester, find.byTooltip('Close'));
+    await tester.binding.handlePopRoute();
+    await settle(tester);
 
     final picker = FakePicker();
     await tap(tester, picture('Logo'));
@@ -184,7 +185,8 @@ void main() {
       matching: find.byType(Image),
     );
     final size = tester.getRect(large).size;
-    await tap(tester, find.byTooltip('Close'));
+    await tester.binding.handlePopRoute();
+    await settle(tester);
     expect(large, findsNothing);
     return size;
   }
@@ -252,7 +254,8 @@ void main() {
     await tap(tester, find.text('Cancel'));
     await tap(tester, picture('Star'));
     expect(find.byType(AppPhotoViewer), findsOneWidget);
-    await tap(tester, find.byTooltip('Close'));
+    await tester.binding.handlePopRoute();
+    await settle(tester);
 
     await tester.tapOnText(find.textRange.ofSubstring('Trick'));
     await settle(tester);
@@ -331,15 +334,15 @@ void main() {
     await settle(tester);
     expect(find.text('Page 3'), findsOneWidget);
     expect(pdf.drawn, [(2, 149), (2, 2476)]);
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await settle(tester);
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await settle(tester);
 
     await tap(tester, preview('notes.txt'));
     expect(find.byType(SelectableText), findsOneWidget);
     expect(find.text('n' * 5000), findsOneWidget);
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await settle(tester);
 
     // The second "Open" belongs to the picture that was too large to fetch.
@@ -347,13 +350,13 @@ void main() {
     expect(find.byType(InteractiveViewer), findsOneWidget);
     expect(find.byType(Image), findsOneWidget);
     expect(backend.fetched, hasLength(7));
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await settle(tester);
 
     for (final name in ['junk.png', 'junk.pdf']) {
       await tap(tester, preview(name));
       expect(sorry(find.byType(FilePage)), findsOneWidget);
-      await tester.pageBack();
+      await tester.binding.handlePopRoute();
       await settle(tester);
     }
   });

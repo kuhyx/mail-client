@@ -48,6 +48,7 @@ class MessageList extends StatelessWidget {
   Widget build(BuildContext context) {
     final lines = model.messages;
     final banners = [
+      _title(),
       ?_connection(context),
       for (final problem in model.problems.entries) _problem(problem),
     ];
@@ -63,19 +64,42 @@ class MessageList extends StatelessWidget {
             onRefresh: model.refresh,
             child: ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: 88),
+              // Under the last row: the Write button over the page's own.
+              padding: EdgeInsets.only(
+                bottom: AppPage.room.bottom + kFloatingActionButtonMargin * 4,
+              ),
               itemCount: banners.length + lines.length + 1,
               itemBuilder: (context, index) {
                 if (index < banners.length) return banners[index];
                 final at = index - banners.length;
                 return at < lines.length
                     ? _line(context, lines[at])
-                    : _end(lines.isEmpty && banners.isEmpty);
+                    : _end(lines.isEmpty && banners.length == 1);
               },
             ),
           ),
         ),
       ],
+    );
+  }
+
+  // What is on screen, or how much of it is picked.
+  Widget _title() {
+    final count = model.messages.where((l) => picked.contains(l.key)).length;
+    final only = model.only;
+    final title = model.folder.title;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        0,
+        AppSpacing.md,
+        AppSpacing.xs,
+      ),
+      child: Text(
+        count > 0 ? '$count' : [title, ?only].join(' · '),
+        semanticsLabel: count > 0 ? '$count selected' : null,
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ),
     );
   }
 

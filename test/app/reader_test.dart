@@ -51,13 +51,13 @@ void main() {
     tester.view.padding = const FakeViewPadding(top: 50, bottom: 20);
     await tap(tester, 'Subject 1');
 
-    // Below the status bar: one row, then the subject, then the mail.
+    // Right below the status bar: one row, then the subject, then the mail.
     final body = tester.getRect(find.byType(MessageBody));
-    expect(tester.getRect(find.byType(AppBar)).bottom, 106);
+    expect(tester.getRect(find.textContaining('Ann · ')).top, 50);
     // The star is as high as a finger, so the subject stands in its middle.
     expect(tester.getRect(find.byTooltip('Star')).height, 48);
-    expect(tester.getRect(find.text('Subject 1')).top, 120);
-    expect(body.top, 158);
+    expect(tester.getRect(find.text('Subject 1')).top, 99);
+    expect(body.top, 137);
     // A design has the whole width; text keeps away from the edges.
     expect((body.left, body.right), (0, 400));
     final text = tester.getRect(find.textContaining('Three'));
@@ -68,7 +68,7 @@ void main() {
     // The files come after the text.
     expect(tester.getRect(find.text('Save bill.zip')).top, greaterThan(210));
 
-    // Sender and time stand in the bar; a tap shows the rest.
+    // Sender and time stand first; a tap shows the rest.
     expect(find.textContaining('Ann · '), findsOneWidget);
     expect(find.textContaining(' · 2 files'), findsOneWidget);
     expect(find.text('ann@x.pl'), findsOneWidget);
@@ -82,7 +82,7 @@ void main() {
     expect(find.textContaining('Cc: cy@x.pl'), findsNothing);
   });
 
-  testWidgets('fits its bar into a narrow phone with large text', (
+  testWidgets('fits its buttons into a narrow phone with large text', (
     tester,
   ) async {
     await mail([a]);
@@ -91,8 +91,22 @@ void main() {
     await start(tester, width: 320);
     await tap(tester, 'Subject 1');
     expect(find.byTooltip('Everyone'), findsOneWidget);
-    expect(tester.getSize(find.byType(AppBar)).height, 56);
+    for (final tooltip in ['Everyone', 'Reply', 'Archive', 'Delete']) {
+      final button = tester.getRect(find.byTooltip(tooltip));
+      expect(button.left, greaterThanOrEqualTo(0));
+      expect(button.right, lessThanOrEqualTo(320));
+    }
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('keeps Send above the keyboard', (tester) async {
+    await mail([a]);
+    await start(tester);
+    await tap(tester, 'Subject 1');
+    await press(tester, 'Reply');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.text('Send')).bottom, lessThanOrEqualTo(600));
   });
 
   // With Android's bold text setting every line is bold.

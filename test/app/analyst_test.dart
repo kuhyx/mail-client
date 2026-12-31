@@ -57,7 +57,7 @@ void main() {
     expect(find.text('Reading…'), findsOneWidget);
 
     // It goes on while the mail is closed.
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     answer.complete(_answer('act', steps: ['Pay 120 PLN', 'Reply']));

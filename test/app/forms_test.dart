@@ -280,7 +280,7 @@ void main() {
         await tester.enterText(field('Password'), 'pw');
         await tester.tap(find.text('Add'));
         await tester.pump();
-        await tester.pageBack();
+        await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         gate.complete();
         await tester.pumpAndSettle();

@@ -135,20 +135,23 @@ class _ReaderState extends State<Reader> {
     builder: (context, snapshot) {
       final done = snapshot.connectionState == ConnectionState.done;
       final files = done ? snapshot.data : null;
-      return Column(
-        children: [
-          _bar(files?.message),
-          Expanded(
-            child: files != null
-                ? _mail(context, files)
-                : Center(
+      final message = files?.message;
+      final body = files != null
+          ? _mail(context, files)
+          : Column(
+              children: [
+                _top(message),
+                Expanded(
+                  child: Center(
                     child: done
                         ? _problem(snapshot.error!)
                         : const AppProgress(),
                   ),
-          ),
-        ],
-      );
+                ),
+              ],
+            );
+      if (widget.beside) return body;
+      return AppPage(name: 'Mail', actions: _actions(message), body: body);
     },
   );
 
@@ -161,39 +164,43 @@ class _ReaderState extends State<Reader> {
     ],
   );
 
-  // One row for all that is not the mail. Its buttons are as wide as
-  // everywhere, so they stay easy to hit. [message] is null until it is there.
-  Widget _bar(MailMessage? message) {
+  // Who sent it, over the mail. Beside the list its buttons stand here too:
+  // the page's own belong to the list.
+  Widget _top(MailMessage? message) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+    child: Row(
+      children: [
+        Expanded(child: _sender(message)),
+        if (widget.beside) ..._actions(message),
+      ],
+    ),
+  );
+
+  // [message] is null until it is there.
+  List<Widget> _actions(MailMessage? message) {
     VoidCallback? once(void Function(MailMessage message) act) =>
         message == null ? null : () => act(message);
     final toAll = message == null ? null : replyDraft(message, all: true);
-    return AppBar(
-      primary: !widget.beside,
-      automaticallyImplyLeading: !widget.beside,
-      leadingWidth: AppButtonSize.touch,
-      titleSpacing: widget.beside ? AppSpacing.sm : 0,
-      title: _sender(message),
-      actions: [
-        // First, so that the others keep their place when it appears.
-        if (toAll != null && toAll.cc.isNotEmpty)
-          IconButton(
-            onPressed: () => widget.onReply(toAll),
-            tooltip: 'Everyone',
-            icon: const Icon(Icons.reply_all),
-          ),
+    return [
+      // First, so that the others keep their place when it appears.
+      if (toAll != null && toAll.cc.isNotEmpty)
         IconButton(
-          onPressed: once((message) => widget.onReply(replyDraft(message))),
-          tooltip: 'Reply',
-          icon: const Icon(Icons.reply),
+          onPressed: () => widget.onReply(toAll),
+          tooltip: 'Everyone',
+          icon: const Icon(Icons.reply_all),
         ),
-        for (final place in widget.model.folder.moves)
-          IconButton(
-            onPressed: once((_) => widget.onMove(place)),
-            tooltip: place.action,
-            icon: Icon(place.icon),
-          ),
-      ],
-    );
+      IconButton(
+        onPressed: once((message) => widget.onReply(replyDraft(message))),
+        tooltip: 'Reply',
+        icon: const Icon(Icons.reply),
+      ),
+      for (final place in widget.model.folder.moves)
+        IconButton(
+          onPressed: once((_) => widget.onMove(place)),
+          tooltip: place.action,
+          icon: Icon(place.icon),
+        ),
+    ];
   }
 
   // Name and time above the address, because a name can lie. A tap shows the
@@ -201,57 +208,54 @@ class _ReaderState extends State<Reader> {
   Widget _sender(MailMessage? message) {
     final line = message?.summary ?? widget.line;
     final files = message?.attachments.length ?? 0;
-    return MediaQuery.withClampedTextScaling(
-      maxScaleFactor: 1.25, // More would not fit into the bar.
-      child: Tooltip(
-        message: 'Details',
-        child: AppTap(
-          onTap: () => setState(() => _details = !_details),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
+    return Tooltip(
+      message: 'Details',
+      child: AppTap(
+        onTap: () => setState(() => _details = !_details),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              [
+                line.from.label,
+                shortDate(line.date, DateTime.now()),
+                if (files == 1) '1 file' else if (files > 1) '$files files',
+              ].join(' · '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: AppTextSize.label, height: 1.2),
+            ),
+            if (line.from.name.isNotEmpty)
               Text(
-                [
-                  line.from.label,
-                  shortDate(line.date, DateTime.now()),
-                  if (files == 1) '1 file' else if (files > 1) '$files files',
-                ].join(' · '),
+                line.from.email,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: AppTextSize.label,
+                  fontSize: AppTextSize.caption,
+                  fontWeight: FontWeight.normal,
                   height: 1.2,
                 ),
               ),
-              if (line.from.name.isNotEmpty)
-                Text(
-                  line.from.email,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: AppTextSize.caption,
-                    fontWeight: FontWeight.normal,
-                    height: 1.2,
-                  ),
-                ),
-            ],
-          ),
+          ],
         ),
       ),
     );
   }
 
   Widget _mail(BuildContext context, MessageFiles files) {
-    // The Write button floats over the pane beside the list only; it must not
-    // cover the last lines.
-    final end = widget.beside ? 88 : MediaQuery.paddingOf(context).bottom;
+    // The page's buttons float over the mail; they must not cover its last
+    // lines. Beside the list the Write button is over them.
+    final end = widget.beside
+        ? AppPage.room.bottom + kFloatingActionButtonMargin * 4
+        : AppPage.room.bottom + MediaQuery.paddingOf(context).bottom;
     return SingleChildScrollView(
       padding: EdgeInsets.only(bottom: 8.0 + end),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.xs,
         children: [
+          _top(files.message),
           _head(files),
           // From edge to edge: a design needs all the width there is.
           MessageBody(

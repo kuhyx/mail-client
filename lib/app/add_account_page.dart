@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:design_system/design_system.dart';
+import 'package:mail_client/app/mail_widgets.dart';
 import 'package:mail_client/app/message_body.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:mail_client/core/services.dart';
@@ -120,14 +121,14 @@ class _AddAccountPageState extends State<AddAccountPage> {
   @override
   Widget build(BuildContext context) {
     final gmail = _kind == AccountKind.gmail;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Account')),
+    return AppPage(
+      name: 'Account',
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(16) + backRoom(),
             children: [
               SegmentedButton<AccountKind>(
                 segments: const [

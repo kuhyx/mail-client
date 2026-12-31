@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:design_system/design_system.dart' show AppPage;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
@@ -257,3 +259,10 @@ class _RenderPicture extends RenderProxyBox implements KeepsWidth {
     child!.layout(BoxConstraints.tight(size));
   }
 }
+
+/// Room under a list for the floating back button: only a system with no way
+/// back of its own (a window, a web page) gets one.
+EdgeInsets backRoom() =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+    ? EdgeInsets.zero
+    : AppPage.room;

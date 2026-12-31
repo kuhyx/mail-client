@@ -46,7 +46,7 @@ void main() {
     expect(dot('1'), findsOneWidget);
     expect(dot('2'), findsNothing);
     await tap(tester, 'Subject 1');
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(dot('1'), findsNothing);
   });
@@ -62,7 +62,8 @@ void main() {
     expect(find.text('(empty)'), findsOneWidget);
     expect(find.byTooltip('Everyone'), findsNothing);
     final reader = tester.getRect(find.byType(Reader));
-    expect(reader.top, tester.getRect(find.byType(AppBar).last).bottom);
+    // No bar over the message: it starts at the top.
+    expect(reader.top, 0);
     expect(reader.bottom, 900);
     // The page behind has the menu; the message has no page to go back to.
     expect(find.byTooltip('Menu'), findsOneWidget);

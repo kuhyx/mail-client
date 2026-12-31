@@ -61,7 +61,7 @@ void main() {
     expect(find.text('Empty'), findsOneWidget);
     expect(backend.moved[Place.archive], ['1']);
     expect(backend.sent, hasLength(1));
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.textContaining('Offline'), findsNothing);
   });
@@ -158,7 +158,7 @@ void main() {
     expect(find.text('Back'), findsOneWidget);
     expect(find.text('Star'), findsOneWidget);
     expect(find.text('Subject 2'), findsOneWidget);
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     box.world.connect(on: true);
     await later(tester);
@@ -184,7 +184,7 @@ void main() {
     box.world.connect(on: true);
     await later(tester);
     expect(backend.moved[Place.inbox], ['1']);
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Subject 1'), findsOneWidget);
   });

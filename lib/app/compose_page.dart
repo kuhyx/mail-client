@@ -1,6 +1,7 @@
 import 'package:design_system/design_system.dart';
 import 'package:flutter/services.dart';
 import 'package:mail_client/app/file_dialogs.dart';
+import 'package:mail_client/app/mail_widgets.dart';
 import 'package:mail_client/app/mailbox_model.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:mail_client/core/services.dart';
@@ -186,27 +187,26 @@ class _ComposePageState extends State<ComposePage> {
       bindings: {
         const SingleActivator(LogicalKeyboardKey.enter, control: true): _send,
       },
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('New'),
-          actions: [
-            IconButton(
-              onPressed: _sending || _attaching ? null : _attach,
-              tooltip: 'Attach',
-              icon: const Icon(Icons.attach_file),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.sm),
-              // No icon: with one the title does not fit on a phone.
+      child: AppPage(
+        name: 'New',
+        // Over the keyboard: the form is sent from wherever it is typed in.
+        bottomNavigationBar: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.sm),
               child: FilledButton(
                 onPressed: _sending || _attaching ? null : _send,
                 child: Text(_sending ? 'Sending…' : 'Send'),
               ),
             ),
-          ],
+          ),
         ),
         body: ListView(
-          padding: const EdgeInsets.all(AppSpacing.md),
+          padding: const EdgeInsets.all(AppSpacing.md) + backRoom(),
           children: [
             if (_problem case final problem?)
               Padding(
@@ -247,7 +247,13 @@ class _ComposePageState extends State<ComposePage> {
             const SizedBox(height: AppSpacing.sm),
             Wrap(
               spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
+                IconButton(
+                  onPressed: _sending || _attaching ? null : _attach,
+                  tooltip: 'Attach',
+                  icon: const Icon(Icons.attach_file),
+                ),
                 for (final file in _files)
                   InputChip(
                     label: Text(file.name),

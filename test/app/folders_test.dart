@@ -37,7 +37,8 @@ void main() {
   Future<void> bar(WidgetTester tester, String tooltip) async {
     await tester.tap(
       find.descendant(
-        of: find.byType(AppBar),
+        // The page's buttons float in the corner, in a Wrap.
+        of: find.byType(Wrap),
         matching: find.byTooltip(tooltip),
       ),
     );
@@ -71,7 +72,7 @@ void main() {
       ('Inbox', '1'),
     ]) {
       await show(tester, title);
-      expect(find.widgetWithText(AppBar, title), findsOneWidget);
+      expect(find.widgetWithText(MessageList, title), findsOneWidget);
       expect(find.text('Subject $id'), findsOneWidget);
       expect(find.textContaining('To: '), findsNWidgets(id == 'sent' ? 1 : 0));
       // The services hide the stars of spam and removed mail.
@@ -185,7 +186,7 @@ void main() {
     expect(find.text('down'), findsOneWidget);
     expect(find.byTooltip('Unstar'), findsOneWidget);
     backend.failure = null;
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
     // It leaves the list, but stays open and can have its star back.

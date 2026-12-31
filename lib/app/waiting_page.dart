@@ -1,6 +1,7 @@
 import 'package:design_system/design_system.dart';
 import 'package:mail_client/app/compose_page.dart';
 import 'package:mail_client/app/folders.dart';
+import 'package:mail_client/app/mail_widgets.dart';
 import 'package:mail_client/app/mailbox_model.dart';
 import 'package:mail_client/core/changes.dart';
 import 'package:mail_client/core/models.dart';
@@ -15,8 +16,8 @@ class WaitingPage extends StatelessWidget {
   final MailboxModel model;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Waiting')),
+  Widget build(BuildContext context) => AppPage(
+    name: 'Waiting',
     body: ListenableBuilder(
       listenable: model,
       builder: (context, _) {
@@ -25,6 +26,9 @@ class WaitingPage extends StatelessWidget {
           return const Center(child: Text('Empty'));
         }
         return ListView(
+          padding:
+              backRoom() +
+              EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
           children: [for (final change in waiting) _row(context, change)],
         );
       },
