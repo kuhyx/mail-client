@@ -173,26 +173,38 @@ class MessageList extends StatelessWidget {
       selected: selected?.key == line.key,
       onTap: () => picked.isEmpty ? onOpen(line) : onPick(line),
       onLongPress: () => onPick(line),
-      title: Row(
-        spacing: 8,
-        children: [
-          Expanded(
-            child: Text(who, style: style, overflow: TextOverflow.ellipsis),
-          ),
-          Text(shortDate(line.date, DateTime.now()), style: _small),
-          // Bold alone does not show when the whole phone is set to bold.
-          SizedBox(
-            width: 10,
-            child: line.unread
-                ? Icon(
-                    Icons.circle,
-                    size: 10,
-                    color: accent,
-                    semanticLabel: 'Unread',
-                  )
-                : null,
-          ),
-        ],
+      title: LayoutBuilder(
+        builder: (_, space) => Row(
+          spacing: 8,
+          children: [
+            Expanded(
+              child: Text(who, style: style, overflow: TextOverflow.ellipsis),
+            ),
+            // With large text, a date of last year is wider than a phone's row.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: space.maxWidth / 2),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  shortDate(line.date, DateTime.now()),
+                  style: _small,
+                ),
+              ),
+            ),
+            // Bold alone does not show when the whole phone is set to bold.
+            SizedBox(
+              width: 10,
+              child: line.unread
+                  ? Icon(
+                      Icons.circle,
+                      size: 10,
+                      color: accent,
+                      semanticLabel: 'Unread',
+                    )
+                  : null,
+            ),
+          ],
+        ),
       ),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
