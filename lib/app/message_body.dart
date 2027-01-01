@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:design_system/design_system.dart';
-import 'package:flutter/gestures.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:mail_client/app/designed_mail.dart';
+import 'package:mail_client/app/mail_widgets.dart';
 import 'package:mail_client/app/message_files.dart';
 import 'package:mail_client/core/body_text.dart';
 import 'package:material_ui/material_ui.dart';
@@ -53,7 +53,6 @@ class _MessageBodyState extends State<MessageBody> {
       else
         _text(part),
   ];
-  final _recognizers = <TapGestureRecognizer>[];
 
   InlineSpan Function(TextStyle) _text(TextPart part) {
     final link = part.link;
@@ -68,11 +67,18 @@ class _MessageBodyState extends State<MessageBody> {
         ],
       );
     }
-    final recognizer = TapGestureRecognizer()
-      ..onTap = () => unawaited(_open(link));
-    _recognizers.add(recognizer);
-    return (style) =>
-        TextSpan(text: part.text, recognizer: recognizer, style: style);
+    // A widget, not a span with a recognizer: the keyboard reaches only that.
+    return (style) => WidgetSpan(
+      alignment: PlaceholderAlignment.baseline,
+      baseline: TextBaseline.alphabetic,
+      child: MailLink(
+        onTap: () => unawaited(_open(link)),
+        // The place in the text grows its child, so this text does grow;
+        // scaled here too, a link would grow twice.
+        // wcag-ok: the WidgetSpan around it scales it with the text
+        child: Text(part.text, style: style, textScaler: TextScaler.noScaling),
+      ),
+    );
   }
 
   InlineSpan Function(TextStyle) _picture(TextPart part, Picture picture) {
@@ -114,14 +120,6 @@ class _MessageBodyState extends State<MessageBody> {
     );
   }
 
-  @override
-  void dispose() {
-    for (final recognizer in _recognizers) {
-      recognizer.dispose();
-    }
-    super.dispose();
-  }
-
   // The label of a link can lie, so the real address is shown first.
   Future<void> _open(Uri link) async {
     final screen = Navigator.of(context).context;
@@ -130,7 +128,7 @@ class _MessageBodyState extends State<MessageBody> {
       builder: (context) => AlertDialog(
         icon: const Icon(Icons.open_in_new),
         title: const Text('Open?'),
-        content: SelectableText('$link'),
+        content: SelectionArea(child: Text('$link')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -171,12 +169,14 @@ class _MessageBodyState extends State<MessageBody> {
       color: Theme.of(context).colorScheme.primary,
       decoration: TextDecoration.underline,
     );
-    return SelectableText.rich(
-      TextSpan(children: [for (final span in _spans) span(link)]),
-      style: const TextStyle(height: 1.25),
-      // The least height of a line. By default, and with StrutStyle.disabled
-      // too, an empty line is as high as one with text.
-      strutStyle: const StrutStyle(fontSize: 1, height: 1),
+    return SelectionArea(
+      child: Text.rich(
+        TextSpan(children: [for (final span in _spans) span(link)]),
+        style: const TextStyle(height: 1.25),
+        // The least height of a line. By default, and with
+        // StrutStyle.disabled too, an empty line is as high as one with text.
+        strutStyle: const StrutStyle(fontSize: 1, height: 1),
+      ),
     );
   }
 }

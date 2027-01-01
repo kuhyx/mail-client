@@ -146,7 +146,7 @@ _Look _look(Element element, List<({int weight, String text})> rules) {
     });
   final look = <String, String>{
     if (element.localName == 'a' && element.attributes['href'] != null) ...{
-      'color': '#0b57d0',
+      'color': '#0842a0',
       'text-decoration': 'underline',
     },
   };

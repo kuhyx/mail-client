@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math';
 
-import 'package:design_system/design_system.dart' show AppPage;
+import 'package:design_system/design_system.dart' show AppPage, AppTap;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart';
@@ -16,6 +18,34 @@ class MailWidgets extends WidgetFactory {
 
   /// Makes the widget for an `img`.
   final Widget Function(dom.Element img, TextStyle style) picture;
+
+  // A link is a widget of its own, which the keyboard reaches; the
+  // recognizer a span would get cannot be reached by it.
+  @override
+  GestureRecognizer? buildGestureRecognizer(
+    BuildTree tree, {
+    GestureTapCallback? onTap,
+  }) => null;
+
+  @override
+  void parse(BuildTree tree) {
+    super.parse(tree);
+    final element = tree.element;
+    final href = element.attributes['href'];
+    // A linked picture is a target already: see [picture].
+    if (element.localName != 'a' ||
+        href == null ||
+        element.text.trim().isEmpty ||
+        element.querySelector('img') != null) {
+      return;
+    }
+    tree.register(
+      BuildOp.inline(
+        onRenderInlineBlock: (_, child) =>
+            MailLink(onTap: () => unawaited(onTapUrl(href)), child: child),
+      ),
+    );
+  }
 
   @override
   void parseStyleDisplay(BuildTree tree, String? value) => value == 'table'
@@ -266,3 +296,23 @@ EdgeInsets backRoom() =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.android
     ? EdgeInsets.zero
     : AppPage.room;
+
+/// A link in the text of a mail.
+class MailLink extends StatelessWidget {
+  /// Makes [child] a link.
+  const new({required this.onTap, required this.child, super.key});
+
+  /// Opens the link.
+  final VoidCallback onTap;
+
+  /// The words of the link.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(
+      link: true,
+      child: AppTap(onTap: onTap, child: child),
+    ),
+  );
+}

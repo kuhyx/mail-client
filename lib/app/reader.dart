@@ -293,12 +293,16 @@ class _ReaderState extends State<Reader> {
           Row(
             children: [
               Expanded(
-                child: SelectableText(
-                  subject.isEmpty ? '(untitled)' : subject,
-                  style: const TextStyle(
-                    fontSize: AppTextSize.body,
-                    fontWeight: FontWeight.w700,
-                    height: 1.25,
+                // Not a SelectableText: that is a text field of one line, a
+                // target 20 px high.
+                child: SelectionArea(
+                  child: Text(
+                    subject.isEmpty ? '(untitled)' : subject,
+                    style: const TextStyle(
+                      fontSize: AppTextSize.body,
+                      fontWeight: FontWeight.w700,
+                      height: 1.25,
+                    ),
                   ),
                 ),
               ),
@@ -350,17 +354,19 @@ class _ReaderState extends State<Reader> {
 
   Widget _people(MailMessage message) {
     final line = message.summary;
-    return SelectableText(
-      [
-        'From: ${line.from}',
-        'To: ${line.to.join(', ')}',
-        if (message.cc.isNotEmpty) 'Cc: ${message.cc.join(', ')}',
-        longDate(line.date),
-      ].join('\n'),
-      style: TextStyle(
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-        fontSize: AppTextSize.label,
-        height: 1.25,
+    return SelectionArea(
+      child: Text(
+        [
+          'From: ${line.from}',
+          'To: ${line.to.join(', ')}',
+          if (message.cc.isNotEmpty) 'Cc: ${message.cc.join(', ')}',
+          longDate(line.date),
+        ].join('\n'),
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          fontSize: AppTextSize.label,
+          height: 1.25,
+        ),
       ),
     );
   }

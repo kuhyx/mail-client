@@ -95,7 +95,7 @@ class FilePage extends StatelessWidget {
       FileKind.pdf => _PdfPages(bytes),
       FileKind.text => SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        child: SelectableText(_words(bytes, _mostCharacters)),
+        child: SelectionArea(child: Text(_words(bytes, _mostCharacters))),
       ),
     },
   );

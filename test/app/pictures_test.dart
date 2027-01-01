@@ -340,7 +340,7 @@ void main() {
     await settle(tester);
 
     await tap(tester, preview('notes.txt'));
-    expect(find.byType(SelectableText), findsOneWidget);
+    expect(find.byType(SelectionArea), findsOneWidget);
     expect(find.text('n' * 5000), findsOneWidget);
     await tester.binding.handlePopRoute();
     await settle(tester);

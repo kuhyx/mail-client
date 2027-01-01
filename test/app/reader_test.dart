@@ -114,32 +114,16 @@ void main() {
     await mail([a]);
     await start(tester);
     await tap(tester, 'Subject 1');
-    Future<void> tapLink() async {
-      final body = tester
-          .stateList<EditableTextState>(find.byType(EditableText))
-          .map((state) => state.renderEditable)
-          .last;
-      final at = body.plainText.indexOf('bank');
-      final box = body
-          .getBoxesForSelection(
-            TextSelection(baseOffset: at, extentOffset: at + 4),
-          )
-          .single
-          .toRect();
-      await tester.tapAt(body.localToGlobal(box.center));
-      await tester.pumpAndSettle();
-    }
-
-    await tapLink();
+    await tap(tester, 'bank');
     expect(find.text('https://evil.pl/'), findsOneWidget);
     await tap(tester, 'Cancel');
     expect(box.opened, isEmpty);
-    await tapLink();
+    await tap(tester, 'bank');
     await tap(tester, 'Open');
     expect(box.opened, [Uri.parse('https://evil.pl/')]);
     box.linkWorks = false;
     addTearDown(() => box.linkWorks = true);
-    await tapLink();
+    await tap(tester, 'bank');
     await tap(tester, 'Open');
     expect(find.text('Unsupported'), findsOneWidget);
   });

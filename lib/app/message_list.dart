@@ -50,7 +50,7 @@ class MessageList extends StatelessWidget {
     final banners = [
       _title(),
       ?_connection(context),
-      for (final problem in model.problems.entries) _problem(problem),
+      for (final problem in model.problems.entries) _problem(context, problem),
     ];
     return Column(
       children: [
@@ -73,7 +73,9 @@ class MessageList extends StatelessWidget {
                 if (index < banners.length) return banners[index];
                 final at = index - banners.length;
                 return at < lines.length
-                    ? _line(context, lines[at])
+                    // Its own context: the one of the list keeps the colours
+                    // of the theme before a change.
+                    ? Builder(builder: (context) => _line(context, lines[at]))
                     : _end(lines.isEmpty && banners.length == 1);
               },
             ),
@@ -113,7 +115,7 @@ class MessageList extends StatelessWidget {
       child: ListTile(
         leading: Icon(
           model.offline ? Icons.cloud_off : Icons.error_outline,
-          color: refused > 0 ? AppPillTone.danger.color : null,
+          color: refused > 0 ? Theme.of(context).colorScheme.error : null,
         ),
         title: Text(
           [
@@ -136,17 +138,21 @@ class MessageList extends StatelessWidget {
     );
   }
 
-  Widget _problem(MapEntry<String, String> problem) => AppCard(
-    padding: EdgeInsets.zero,
-    child: ListTile(
-      leading: Icon(Icons.error_outline, color: AppPillTone.danger.color),
-      title: Text('${problem.key}\n${problem.value}'),
-      trailing: OutlinedButton(
-        onPressed: model.refresh,
-        child: const Text('Retry'),
-      ),
-    ),
-  );
+  Widget _problem(BuildContext context, MapEntry<String, String> problem) =>
+      AppCard(
+        padding: EdgeInsets.zero,
+        child: ListTile(
+          leading: Icon(
+            Icons.error_outline,
+            color: Theme.of(context).colorScheme.error,
+          ),
+          title: Text('${problem.key}\n${problem.value}'),
+          trailing: OutlinedButton(
+            onPressed: model.refresh,
+            child: const Text('Retry'),
+          ),
+        ),
+      );
 
   Widget _line(BuildContext context, MailSummary line) {
     final style = line.unread

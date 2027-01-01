@@ -216,7 +216,7 @@ class _ComposePageState extends State<ComposePage> {
                   child: ListTile(
                     leading: Icon(
                       Icons.error_outline,
-                      color: AppPillTone.danger.color,
+                      color: Theme.of(context).colorScheme.error,
                     ),
                     title: Text(problem),
                   ),
