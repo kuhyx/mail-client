@@ -8,6 +8,7 @@ import 'package:csslib/parser.dart' as css;
 import 'package:csslib/visitor.dart' as css;
 import 'package:html/dom.dart';
 import 'package:html/parser.dart';
+import 'package:mail_client/core/mail_contrast.dart';
 import 'package:mail_client/core/models.dart';
 
 // The styles of one element. The last one said is the last one here.
@@ -70,6 +71,7 @@ String designOf(MailMessage message, {required double width}) {
         'background-color: $color; ${body.attributes['style']}';
   }
   body.reparentChildren(box);
+  clearUp(box);
   return box.outerHtml;
 }
 

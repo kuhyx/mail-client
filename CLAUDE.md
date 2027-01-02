@@ -66,6 +66,8 @@ one JSON command line over the same core. `README.md` says what it can do.
   them with the changes in `mail_widgets.dart`. Its own tables ignore the widths
   of columns, so `mail_table.dart` lays them out (`lib/core/table_columns.dart`
   shares out the width).
+  Last, `lib/core/mail_contrast.dart` gives all its words 7:1 on what is behind
+  them (WCAG 2.2 AAA): the sender's hue stays, the lightness moves.
 - Claude reads a mail: `lib/core/analysis.dart` has the question and the answer,
   `readable_files.dart` turns files into kinds Claude can read (`office_text.dart`
   for office files), `lib/app/analyst.dart` does the work and keeps the answers,

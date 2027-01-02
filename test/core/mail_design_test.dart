@@ -26,21 +26,21 @@ void main() {
     final page = design('''
 <style>
 @font-face { font-family: X; src: url(x.woff) }
-p { color: red; margin: 0 !important }
+p { color: maroon; margin: 0 !important }
 p { font-size: 12px }
-#own { color: green }
-.big { color: blue; font-size: 20px }
+#own { color: darkgreen }
+.big { color: navy; font-size: 20px }
 p:hover { color: black }
 </style>
 <p id="own" class="big" style="margin: 9px">1</p>
 <p id="plain">2</p>
 <a id="link" href="https://a.pl/">3</a><a id="name">4</a>''');
     expect(look(page, 'own'), {
-      'color': 'green',
+      'color': 'darkgreen',
       'font-size': '20px',
       'margin': '0',
     });
-    expect(look(page, 'plain')['color'], 'red');
+    expect(look(page, 'plain')['color'], 'maroon');
     expect(look(page, 'link')['text-decoration'], 'underline');
     expect(look(page, 'name'), isEmpty);
     expect(page.querySelector('style'), isNull);
@@ -57,16 +57,16 @@ p:hover { color: black }
   test('takes the rules for the width of the page', () {
     const html = '''
 <style>
-@media only screen and (max-width: 480px) { p { color: red } }
-@media (min-width: 481px) { p { color: blue } }
+@media only screen and (max-width: 480px) { p { color: maroon } }
+@media (min-width: 481px) { p { color: navy } }
 @media print { p { margin: 1px } }
 @media not screen { p { margin: 2px } }
 @media (orientation: landscape) { p { margin: 3px } }
 @media (min-resolution: 2dppx) { p { margin: 4px } }
 @media (height: 5px) { p { margin: 5px } }
 </style><p id="p">1</p>''';
-    expect(look(design(html), 'p'), {'color': 'red'});
-    expect(look(design(html, width: 900), 'p'), {'color': 'blue'});
+    expect(look(design(html), 'p'), {'color': 'maroon'});
+    expect(look(design(html, width: 900), 'p'), {'color': 'navy'});
   });
 
   test('drops what is not meant to be seen', () {
@@ -77,19 +77,21 @@ p:hover { color: black }
   });
 
   test('keeps the look of the page itself', () {
-    final page = design('<body bgcolor="#eeeeee" style="color: red">a</body>');
+    final page = design(
+      '<body bgcolor="#eeeeee" style="color: maroon">a</body>',
+    );
     expect(
       page.querySelector('div')!.attributes['style'],
-      'background-color: #eeeeee; color: red',
+      'background-color: #eeeeee; color: maroon',
     );
   });
 
   test('gives cells what the table and the row say', () {
     final page = design('''
 <table cellpadding="5" border="1" cellspacing="3" width="300">
-<tr bgcolor="#ff0000" valign="top" height="50" style="color: blue; border: 0">
+<tr bgcolor="#ffcccc" valign="top" height="50" style="color: navy; border: 0">
 <td id="a" width="36">1</td>
-<td id="b" bgcolor="#00ff00" valign="bottom" style="width: 33%">2</td>
+<td id="b" bgcolor="#ccffcc" valign="bottom" style="width: 33%">2</td>
 </tr></table>''');
     final table = page.querySelector('table')!.attributes;
     expect(table['data-spacing'], '3.0');
@@ -97,12 +99,12 @@ p:hover { color: black }
     expect(look(page, 'a'), {
       'padding': '5.0px',
       'border': '1px solid #808080',
-      'background-color': '#ff0000',
+      'background-color': '#ffcccc',
       'vertical-align': 'top',
-      'color': 'blue',
+      'color': 'navy',
       'display': 'block',
     });
-    expect(look(page, 'b')['background-color'], '#00ff00');
+    expect(look(page, 'b')['background-color'], '#ccffcc');
     expect(look(page, 'b')['vertical-align'], 'bottom');
     expect(page.getElementById('a')!.attributes['data-width'], '36');
     expect(page.getElementById('a')!.attributes['data-height'], '50');

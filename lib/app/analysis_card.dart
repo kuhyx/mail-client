@@ -25,11 +25,7 @@ class AnalysisCard extends StatelessWidget {
   static const Map<Verdict, (String, IconData, AppTone)> _looks = {
     Verdict.act: ('Act', Icons.assignment_late_outlined, AppTone.warning),
     Verdict.maybe: ('Maybe', Icons.help_outline, AppTone.info),
-    Verdict.nothing: (
-      'Nothing',
-      Icons.check_circle_outline,
-      AppTone.success,
-    ),
+    Verdict.nothing: ('Nothing', Icons.check_circle_outline, AppTone.success),
   };
 
   @override

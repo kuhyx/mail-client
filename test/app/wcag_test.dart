@@ -6,7 +6,6 @@ import 'package:design_system/design_system.dart' show AppTap;
 import 'package:design_system/testing.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mail_client/app/designed_mail.dart';
 import 'package:mail_client/core/models.dart';
 import 'package:mail_client/main.dart';
 import 'package:mail_client/proton/proton_login.dart';
@@ -225,13 +224,7 @@ void main() {
   testWidgets('a designed message and one that is gone', (tester) async {
     await start(tester, [a]);
     await tap(tester, 'Subject 2');
-    await expectWcagAaa(
-      tester,
-      except: {
-        find.byType(DesignedMail):
-            "the sender's own colours: third-party content (WCAG 2.2, 5.4)",
-      },
-    );
+    await expectWcagAaa(tester);
     await back(tester);
     world.backends[a]!.messages.remove('2');
     await tester.pumpWidget(const SizedBox());
@@ -239,6 +232,37 @@ void main() {
     await frames(tester);
     world.backends[a]!.failure = const MailException('This is gone.');
     await tap(tester, 'Subject 1');
+    await expectWcagAaa(tester);
+  });
+
+  testWidgets('a message as shops write them', (tester) async {
+    await start(tester, [a]);
+    final old = world.backends[a]!.messages['2']!;
+    world.backends[a]!.messages['2'] = MailMessage(
+      summary: old.summary,
+      html: '''
+<style>.small { font-size: 11px; color: #aaa } .small a { color: #aaa }</style>
+<body bgcolor="#f4f4f4"><center>
+<table width="600" bgcolor="#ffffff" cellpadding="0" cellspacing="0">
+<tr><td style="background: url(top.png) #e60023; padding: 20px">
+<h1 style="color: #ffffff">Winter sale</h1></td></tr>
+<tr><td>Hello, <font color="#ff9900">only today</font>: see
+<a href="https://x.pl/1" style="color: #ff9900">coats</a>,
+<a href="https://x.pl/2" style="color: #1a73e8; text-decoration: none">hats</a>
+and <a href="https://x.pl/3">shoes</a>.</td></tr>
+<tr><td align="center"><table><tr><td bgcolor="#1a73e8">
+<a href="https://x.pl/4" style="color: #fff">Buy now</a></td></tr></table>
+</td></tr>
+<tr><td><table width="100%"><tr>
+<td width="50%"><b style="color: #888">Coat</b><br>120 PLN</td>
+<td width="50%"><b style="color: #888">Hat</b><br>40 PLN</td></tr></table></td>
+</tr>
+<tr bgcolor="#333333"><td class="small">You get this because you once bought
+something. <a href="https://x.pl/5">Stop these</a> |
+<a href="https://x.pl/6">Privacy</a></td></tr>
+</table></center></body>''',
+    );
+    await tap(tester, 'Subject 2');
     await expectWcagAaa(tester);
   });
 
