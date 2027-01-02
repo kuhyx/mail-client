@@ -156,7 +156,6 @@ class _ComposePageState extends State<ComposePage> {
             child: const Text('Keep'),
           ),
           FilledButton(
-            style: AppButton.filled(AppButtonTone.danger),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Discard'),
           ),

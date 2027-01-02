@@ -73,7 +73,6 @@ class Menu extends StatelessWidget {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: AppButton.filled(AppButtonTone.danger),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Remove'),
           ),
