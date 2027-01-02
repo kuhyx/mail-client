@@ -22,13 +22,13 @@ class AnalysisCard extends StatelessWidget {
   /// Stops Claude, or removes what it said.
   final VoidCallback onClose;
 
-  static const Map<Verdict, (String, IconData, AppPillTone)> _looks = {
-    Verdict.act: ('Act', Icons.assignment_late_outlined, AppPillTone.warning),
-    Verdict.maybe: ('Maybe', Icons.help_outline, AppPillTone.info),
+  static const Map<Verdict, (String, IconData, AppTone)> _looks = {
+    Verdict.act: ('Act', Icons.assignment_late_outlined, AppTone.warning),
+    Verdict.maybe: ('Maybe', Icons.help_outline, AppTone.info),
     Verdict.nothing: (
       'Nothing',
       Icons.check_circle_outline,
-      AppPillTone.success,
+      AppTone.success,
     ),
   };
 
@@ -38,8 +38,8 @@ class AnalysisCard extends StatelessWidget {
     final running = analysis == null && problem == null;
     final (title, icon, tone) = switch (analysis) {
       final analysis? => _looks[analysis.verdict]!,
-      _ when running => ('Reading…', Icons.auto_awesome, AppPillTone.neutral),
-      _ => ('Failed', Icons.error_outline, AppPillTone.danger),
+      _ when running => ('Reading…', Icons.auto_awesome, AppTone.neutral),
+      _ => ('Failed', Icons.error_outline, AppTone.danger),
     };
     return AppCard(
       padding: const EdgeInsets.all(AppSpacing.sm),
